@@ -1,0 +1,195 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AudioLines, Disc3, Folder, FolderPlus, Headphones, Home, Library, ListMusic,
+  MoreHorizontal, Music2, Pause, Play, Plus, Search, Settings, SkipBack,
+  SkipForward, SlidersHorizontal, Upload, Volume2, Youtube, X, Radio, HardDrive,
+  Cloud, Sparkles, ChevronDown, AudioWaveform, Trash2
+} from "lucide-react";
+
+const initialFolders = [
+  { id: "all", name: "All tracks", icon: Library },
+  { id: "bollywood", name: "Bollywood", icon: Folder },
+  { id: "mashups", name: "Mashups", icon: Folder },
+  { id: "remixes", name: "Remixes", icon: Folder },
+  { id: "punjabi", name: "Punjabi", icon: Folder },
+  { id: "dj", name: "DJ Sets", icon: Folder },
+  { id: "instrumental", name: "Instrumental", icon: Folder }
+];
+const seedSongs = [
+  { id: 1, title: "Midnight City Lights", artist: "The Night Drivers", album: "After Hours", duration: "3:42", folder: "mashups", color: "violet", source: "Demo" },
+  { id: 2, title: "Electric Feel", artist: "MGMT", album: "Oracular Spectacular", duration: "3:49", folder: "remixes", color: "orange", source: "Demo" },
+  { id: 3, title: "Summer of '89", artist: "Coastal Club", album: "Golden Hour", duration: "4:12", folder: "bollywood", color: "blue", source: "Demo" },
+  { id: 4, title: "Dil Se Rework", artist: "Studio Monsoon", album: "Desi Edits Vol. 2", duration: "3:28", folder: "punjabi", color: "pink", source: "Demo" },
+  { id: 5, title: "Neon Pulse", artist: "Aria Nova", album: "Frequency", duration: "5:06", folder: "dj", color: "green", source: "Demo" },
+  { id: 6, title: "Soft Focus", artist: "Low Tide", album: "Quiet Motion", duration: "2:58", folder: "instrumental", color: "cyan", source: "Demo" }
+];
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function App() {
+  const [folders, setFolders] = useState(initialFolders);
+  const [songs, setSongs] = useState(seedSongs);
+  const [activeFolder, setActiveFolder] = useState("all");
+  const [query, setQuery] = useState("");
+  const [current, setCurrent] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [playlistUrl, setPlaylistUrl] = useState("");
+  const [notice, setNotice] = useState("Your local music workspace is ready.");
+  const [deckB, setDeckB] = useState(null);
+  const [bass, setBass] = useState(50);
+  const [mid, setMid] = useState(50);
+  const [treble, setTreble] = useState(50);
+  const [cross, setCross] = useState(50);
+  const [volume, setVolume] = useState(80);
+  const [localFiles, setLocalFiles] = useState({});
+  const audioRef = useRef(null);
+  const audioCtx = useRef(null);
+  const filters = useRef({});
+  const gainRef = useRef(null);
+  const fileInput = useRef(null);
+
+  const visibleSongs = useMemo(() => songs.filter(s =>
+    (activeFolder === "all" || s.folder === activeFolder) &&
+    `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(query.toLowerCase())
+  ), [songs, activeFolder, query]);
+
+  useEffect(() => {
+    if (!audioRef.current || !current || !localFiles[current.id]) return;
+    const audio = audioRef.current;
+    audio.src = localFiles[current.id];
+    audio.load();
+    if (playing) audio.play().catch(() => setPlaying(false));
+  }, [current, localFiles]);
+
+  useEffect(() => {
+    if (!audioRef.current) return;
+    if (playing && current && localFiles[current.id]) audioRef.current.play().catch(() => setPlaying(false));
+    else audioRef.current.pause();
+  }, [playing]);
+
+  const setupAudio = () => {
+    if (audioCtx.current || !audioRef.current) return;
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = ctx.createMediaElementSource(audioRef.current);
+    const low = ctx.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 250;
+    const peak = ctx.createBiquadFilter(); peak.type = "peaking"; peak.frequency.value = 1000; peak.Q.value = 0.8;
+    const high = ctx.createBiquadFilter(); high.type = "highshelf"; high.frequency.value = 4000;
+    const gain = ctx.createGain();
+    source.connect(low).connect(peak).connect(high).connect(gain).connect(ctx.destination);
+    audioCtx.current = ctx; filters.current = { low, peak, high }; gainRef.current = gain;
+  };
+  useEffect(() => {
+    if (!filters.current.low) return;
+    filters.current.low.gain.value = (bass - 50) * 0.24;
+    filters.current.peak.gain.value = (mid - 50) * 0.24;
+    filters.current.high.gain.value = (treble - 50) * 0.24;
+    if (gainRef.current) gainRef.current.gain.value = volume / 100;
+  }, [bass, mid, treble, volume]);
+
+  const chooseSong = (song) => {
+    setCurrent(song);
+    setPlaying(Boolean(localFiles[song.id]));
+    setNotice(localFiles[song.id] ? `Loaded ${song.title} into Deck A.` : "Demo track selected. Add an audio file to enable playback.");
+  };
+  const addFiles = (event) => {
+    const selected = [...event.target.files || []];
+    if (!selected.length) return;
+    const additions = selected.map((file, i) => {
+      const id = Date.now() + i;
+      const url = URL.createObjectURL(file);
+      setLocalFiles(prev => ({ ...prev, [id]: url }));
+      return { id, title: file.name.replace(/\.[^.]+$/, ""), artist: "Local audio file", album: "My uploads", duration: "—", folder: activeFolder === "all" ? "bollywood" : activeFolder, color: ["violet","orange","blue","pink","green"][i % 5], source: "Local" };
+    });
+    setSongs(prev => [...additions, ...prev]);
+    setNotice(`${additions.length} audio file(s) added to your library.`);
+    if (!current) setCurrent(additions[0]);
+    event.target.value = "";
+  };
+  const createFolder = () => {
+    const name = window.prompt("Name your new folder:");
+    if (!name?.trim()) return;
+    const id = `folder-${Date.now()}`;
+    setFolders(prev => [...prev, { id, name: name.trim(), icon: Folder }]);
+    setActiveFolder(id);
+    setNotice(`Folder "${name.trim()}" created.`);
+  };
+  const moveSong = (song) => {
+    const choices = folders.filter(f => f.id !== "all");
+    const name = window.prompt(`Move "${song.title}" to which folder?\n${choices.map(f => f.name).join(", ")}`);
+    if (!name) return;
+    const target = choices.find(f => f.name.toLowerCase() === name.trim().toLowerCase());
+    if (!target) { setNotice("Folder not found. Use an exact folder name."); return; }
+    setSongs(prev => prev.map(s => s.id === song.id ? { ...s, folder: target.id } : s));
+    setNotice(`Moved "${song.title}" to ${target.name}.`);
+  };
+  const submitPlaylist = (e) => {
+    e.preventDefault();
+    if (!playlistUrl.includes("youtube.com") && !playlistUrl.includes("youtu.be")) {
+      setNotice("Please enter a valid YouTube playlist URL."); return;
+    }
+    setShowImport(false);
+    setNotice("Playlist link saved for integration. Connect a YouTube Data API key in Phase 2 to fetch its tracks.");
+    setPlaylistUrl("");
+  };
+  const playDeckB = () => {
+    if (!deckB && visibleSongs.length) setDeckB(visibleSongs.find(s => s.id !== current?.id) || visibleSongs[0]);
+    else setDeckB(null);
+  };
+  const FolderIcon = folders.find(f => f.id === activeFolder)?.icon || Folder;
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-mark"><AudioLines size={23}/></div><div><b>mixbox<span>dj</span></b><small>PERSONAL MUSIC WORKSTATION</small></div></div>
+      <button className={`nav-link ${activeFolder === "all" ? "active" : ""}`} onClick={() => setActiveFolder("all")}><Home size={17}/> Overview</button>
+      <div className="side-label">YOUR LIBRARY <button title="Create folder" onClick={createFolder}><Plus size={15}/></button></div>
+      <div className="folder-list">{folders.map(f => <button key={f.id} className={`nav-link ${activeFolder === f.id ? "active" : ""}`} onClick={() => setActiveFolder(f.id)}><f.icon size={17}/><span>{f.name}</span>{f.id === "all" && <em>{songs.length}</em>}</button>)}</div>
+      <button className="new-folder" onClick={createFolder}><FolderPlus size={16}/> New folder</button>
+      <div className="sidebar-bottom">
+        <div className="storage-card"><div className="storage-title"><Cloud size={15}/> Cloud library <span>SOON</span></div><div className="storage-bar"><i/></div><small>Local preview · cloud sync planned</small></div>
+        <button className="nav-link"><Settings size={17}/> Settings</button>
+        <div className="profile"><div className="avatar">M</div><div><b>My MixBox</b><small>Personal workspace</small></div><MoreHorizontal size={18}/></div>
+      </div>
+    </aside>
+
+    <main className="main">
+      <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{activeFolder === "all" ? "Overview" : folders.find(f => f.id === activeFolder)?.name}</b></div><div className="top-actions"><div className="status"><i/> AUDIO ENGINE READY</div><button className="icon-button"><Settings size={17}/></button><div className="avatar small">M</div></div></header>
+      <section className="content">
+        <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> YOUR SOUND. YOUR SPACE.</div><h1>Music Library<span className="period">.</span></h1><p>Organize your sound and take control of the mix.</p></div><div className="welcome-actions"><button className="button secondary" onClick={() => setShowImport(true)}><Youtube size={16}/> Import YouTube</button><button className="button primary" onClick={() => fileInput.current?.click()}><Upload size={16}/> Add music</button><input ref={fileInput} type="file" accept="audio/*" multiple hidden onChange={addFiles}/></div></div>
+        <div className="stats-grid"><div className="stat-card"><div className="stat-icon purple"><Music2 size={18}/></div><div><small>TRACKS IN LIBRARY</small><strong>{songs.length}</strong></div><span className="stat-note">+ local uploads</span></div><div className="stat-card"><div className="stat-icon amber"><Folder size={18}/></div><div><small>COLLECTIONS</small><strong>{folders.length - 1}</strong></div><span className="stat-note">Your folders</span></div><div className="stat-card"><div className="stat-icon green"><Headphones size={18}/></div><div><small>DECKS READY</small><strong>02</strong></div><span className="stat-note">Dual deck setup</span></div></div>
+        <div className="section-heading"><div><h2><FolderIcon size={19}/> {activeFolder === "all" ? "Your tracks" : folders.find(f => f.id === activeFolder)?.name}</h2><span>{visibleSongs.length} tracks in this view</span></div><div className="list-tools"><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tracks..."/><kbd>⌘ K</kbd></div><button className="icon-button"><SlidersHorizontal size={17}/></button></div></div>
+        <div className="track-table"><div className="table-head"><span>#</span><span>TITLE</span><span>ALBUM</span><span>SOURCE</span><span>TIME</span><span></span></div>
+          {visibleSongs.map((song, i) => <div className={`track-row ${current?.id === song.id ? "selected" : ""}`} key={song.id} onDoubleClick={() => chooseSong(song)}><span className="track-number">{current?.id === song.id && playing ? <AudioWaveform size={16}/> : String(i + 1).padStart(2,"0")}</span><div className="track-title"><div className={`cover ${song.color}`}><Disc3 size={20}/></div><div><b>{song.title}</b><small>{song.artist}</small></div></div><span className="album">{song.album}</span><span><i className={`source-dot ${song.source === "Local" ? "local" : ""}`}/>{song.source}</span><span className="duration">{song.duration}</span><button className="row-more" title="Move to folder" onClick={() => moveSong(song)}><MoreHorizontal size={18}/></button></div>)}
+          {!visibleSongs.length && <div className="empty-state"><Music2 size={28}/><b>No tracks found</b><span>Try another folder or search term.</span></div>}
+        </div>
+        <div className="hint-line"><Sparkles size={14}/> Tip: Double-click a track to load it into Deck A. Add your own audio files to enable EQ and playback in this preview.</div>
+
+        <section className="mixer-section">
+          <div className="mixer-heading"><div><div className="eyebrow"><AudioLines size={13}/> PERFORMANCE MODE</div><h2>DJ Console<span className="period">.</span></h2></div><div className="live-pill"><i/> MIXER STANDBY</div></div>
+          <div className="decks">
+            <Deck label="DECK A" accent="purple" song={current} playing={playing} onPlay={() => { if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])}/>
+            <Deck label="DECK B" accent="blue" song={deckB} playing={false} onPlay={playDeckB} onBack={() => setDeckB(visibleSongs[0] || null)} onNext={() => setDeckB(visibleSongs[1] || null)} isLocal={!!(deckB && localFiles[deckB.id])}/>
+          </div>
+          <div className="mixer-panel">
+            <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
+            <div className="cross-area"><div className="panel-label">CROSSFADER</div><div className="cross-labels"><span>A</span><span>B</span></div><input className="cross-slider" type="range" min="0" max="100" value={cross} onChange={e => setCross(+e.target.value)}/><div className="cross-value">{cross < 45 ? "DECK A" : cross > 55 ? "DECK B" : "CENTER"} · {cross}%</div></div>
+            <div className="fx-area"><div className="panel-label">QUICK FX</div><button className="fx-button" onClick={() => setNotice("Echo effect is planned for the next audio-engine milestone.")}>ECHO</button><button className="fx-button" onClick={() => setNotice("Filter effect is planned for the next audio-engine milestone.")}>FILTER</button><button className="fx-button" onClick={() => setNotice("Loop controls are coming in the next milestone.")}>LOOP</button></div>
+          </div>
+        </section>
+      </section>
+    </main>
+    <footer className="player-bar"><div className="now-playing"><div className={`cover mini ${current?.color || "purple"}`}><Disc3 size={18}/></div><div><b>{current?.title || "Select a track"}</b><small>{current?.artist || "Your next mix starts here"}</small></div></div><div className="player-controls"><div className="transport"><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }}><SkipBack size={17}/></button><button className="play-main" onClick={() => { if (current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Choose a local audio track to play."); }}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }}><SkipForward size={17}/></button></div><div className="progress-wrap"><span>--:--</span><div className="progress"><i/></div><span>{current?.duration || "--:--"}</span></div></div><div className="player-right"><Volume2 size={17}/><div className="volume-line"><i/></div><button className="icon-button"><ListMusic size={17}/></button></div></footer>
+    <audio ref={audioRef} onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+    {showImport && <div className="modal-backdrop" onClick={() => setShowImport(false)}><form className="modal" onSubmit={submitPlaylist} onClick={e => e.stopPropagation()}><div className="modal-top"><div><div className="eyebrow"><Youtube size={13}/> PLAYLIST IMPORT</div><h2>Import from YouTube</h2></div><button type="button" className="icon-button" onClick={() => setShowImport(false)}><X size={18}/></button></div><p>Paste a public YouTube playlist URL. Playlist fetching will be enabled after we connect your YouTube Data API key.</p><label>PLAYLIST URL</label><input autoFocus value={playlistUrl} onChange={e => setPlaylistUrl(e.target.value)} placeholder="https://www.youtube.com/playlist?list=..."/><div className="modal-note"><Youtube size={16}/> This preview saves the link as an integration placeholder. It does not extract or download YouTube audio.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowImport(false)}>Cancel</button><button className="button primary" type="submit">Save playlist link</button></div></form></div>}
+    {notice && <div className="toast" onClick={() => setNotice("")}>{notice}<X size={14}/></div>}
+  </div>;
+}
+
+function Deck({ label, accent, song, playing, onPlay, onBack, onNext, isLocal }) {
+  return <div className={`deck-card ${accent}`}><div className="deck-top"><span>{label}</span><span className="deck-source">{isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span></div><div className="deck-main"><div className={`deck-art ${song?.color || accent}`}><Disc3 size={54} strokeWidth={1.2}/><div className="art-center"/></div><div className="deck-info"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Choose a song from your library"}</span><small>{song?.album || "—"}</small></div></div><div className="waveform">{Array.from({length:58},(_,i)=><i key={i} style={{height:`${12 + ((i*17+7)%31)}px`,opacity: song ? .35 + ((i%5)*.12) : .16}}/>)}</div><div className="deck-bottom"><div className="deck-time"><b>00:00</b><span>/ {song?.duration || "00:00"}</span></div><div className="deck-buttons"><button onClick={onBack}><SkipBack size={16}/></button><button className="deck-play" onClick={onPlay}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button><button onClick={onNext}><SkipForward size={16}/></button></div><div className="bpm"><b>—</b><small>BPM</small></div></div></div>;
+}
+function Knob({ label, value, set }) {
+  const angle = -135 + value * 2.7;
+  return <div className="knob-wrap"><div className="knob" style={{"--angle":`${angle}deg`}} onDoubleClick={() => set(50)}><div className="knob-dot"/></div><b>{label}</b><small>{value}</small><input aria-label={`${label} EQ`} type="range" min="0" max="100" value={value} onChange={e => set(+e.target.value)}/></div>;
+}
+
+export default App;
