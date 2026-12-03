@@ -32,6 +32,7 @@ function App() {
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState(null);
   const [playing, setPlaying] = useState(false);
+  const [playingB, setPlayingB] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [playlistUrl, setPlaylistUrl] = useState("");
   const [notice, setNotice] = useState("Your local music workspace is ready.");
@@ -42,10 +43,12 @@ function App() {
   const [cross, setCross] = useState(50);
   const [volume, setVolume] = useState(80);
   const [localFiles, setLocalFiles] = useState({});
-  const audioRef = useRef(null);
+  const audioARef = useRef(null);
+  const audioBRef = useRef(null);
   const audioCtx = useRef(null);
   const filters = useRef({});
-  const gainRef = useRef(null);
+  const gainARef = useRef(null);
+  const gainBRef = useRef(null);
   const fileInput = useRef(null);
 
   const visibleSongs = useMemo(() => songs.filter(s =>
@@ -54,37 +57,79 @@ function App() {
   ), [songs, activeFolder, query]);
 
   useEffect(() => {
-    if (!audioRef.current || !current || !localFiles[current.id]) return;
-    const audio = audioRef.current;
+    const audio = audioARef.current;
+    if (!audio || !current || !localFiles[current.id]) {
+      if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
+      setPlaying(false);
+      return;
+    }
+    audio.pause();
     audio.src = localFiles[current.id];
     audio.load();
     if (playing) audio.play().catch(() => setPlaying(false));
   }, [current, localFiles]);
 
   useEffect(() => {
-    if (!audioRef.current) return;
-    if (playing && current && localFiles[current.id]) audioRef.current.play().catch(() => setPlaying(false));
-    else audioRef.current.pause();
-  }, [playing]);
+    const audio = audioBRef.current;
+    if (!audio || !deckB || !localFiles[deckB.id]) {
+      if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
+      setPlayingB(false);
+      return;
+    }
+    audio.pause();
+    audio.src = localFiles[deckB.id];
+    audio.load();
+    if (playingB) audio.play().catch(() => setPlayingB(false));
+  }, [deckB, localFiles]);
+
+  useEffect(() => {
+    const audio = audioARef.current;
+    if (!audio) return;
+    if (playing && current && localFiles[current.id]) audio.play().catch(() => setPlaying(false));
+    else audio.pause();
+  }, [playing, current, localFiles]);
+
+  useEffect(() => {
+    const audio = audioBRef.current;
+    if (!audio) return;
+    if (playingB && deckB && localFiles[deckB.id]) audio.play().catch(() => setPlayingB(false));
+    else audio.pause();
+  }, [playingB, deckB, localFiles]);
 
   const setupAudio = () => {
-    if (audioCtx.current || !audioRef.current) return;
+    if (audioCtx.current || !audioARef.current || !audioBRef.current) return;
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const source = ctx.createMediaElementSource(audioRef.current);
-    const low = ctx.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 250;
-    const peak = ctx.createBiquadFilter(); peak.type = "peaking"; peak.frequency.value = 1000; peak.Q.value = 0.8;
-    const high = ctx.createBiquadFilter(); high.type = "highshelf"; high.frequency.value = 4000;
-    const gain = ctx.createGain();
-    source.connect(low).connect(peak).connect(high).connect(gain).connect(ctx.destination);
-    audioCtx.current = ctx; filters.current = { low, peak, high }; gainRef.current = gain;
+    const buildDeck = (audio) => {
+      const source = ctx.createMediaElementSource(audio);
+      const low = ctx.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 250;
+      const peak = ctx.createBiquadFilter(); peak.type = "peaking"; peak.frequency.value = 1000; peak.Q.value = 0.8;
+      const high = ctx.createBiquadFilter(); high.type = "highshelf"; high.frequency.value = 4000;
+      const gain = ctx.createGain();
+      source.connect(low).connect(peak).connect(high).connect(gain).connect(ctx.destination);
+      return { low, peak, high, gain };
+    };
+    const deckAChain = buildDeck(audioARef.current);
+    const deckBChain = buildDeck(audioBRef.current);
+    audioCtx.current = ctx;
+    filters.current = { A: deckAChain, B: deckBChain };
+    gainARef.current = deckAChain.gain;
+    gainBRef.current = deckBChain.gain;
   };
+
   useEffect(() => {
-    if (!filters.current.low) return;
-    filters.current.low.gain.value = (bass - 50) * 0.24;
-    filters.current.peak.gain.value = (mid - 50) * 0.24;
-    filters.current.high.gain.value = (treble - 50) * 0.24;
-    if (gainRef.current) gainRef.current.gain.value = volume / 100;
-  }, [bass, mid, treble, volume]);
+    const a = filters.current.A;
+    const b = filters.current.B;
+    if (!a || !b) return;
+    a.low.gain.value = (bass - 50) * 0.24;
+    a.peak.gain.value = (mid - 50) * 0.24;
+    a.high.gain.value = (treble - 50) * 0.24;
+    // Deck B starts flat; each deck has its own independent signal chain.
+    const position = cross / 100;
+    const gainA = Math.cos(position * Math.PI / 2) * (volume / 100);
+    const gainB = Math.sin(position * Math.PI / 2) * (volume / 100);
+    if (gainARef.current) gainARef.current.gain.value = gainA;
+    if (gainBRef.current) gainBRef.current.gain.value = gainB;
+  }, [bass, mid, treble, volume, cross]);
 
   const chooseSong = (song) => {
     setCurrent(song);
@@ -131,9 +176,33 @@ function App() {
     setNotice("Playlist link saved for integration. Connect a YouTube Data API key in Phase 2 to fetch its tracks.");
     setPlaylistUrl("");
   };
+  const selectDeckBTrack = (direction) => {
+    const playable = songs.filter(song => Boolean(localFiles[song.id]) && song.id !== current?.id);
+    if (!playable.length) {
+      setNotice("Add at least two local audio files to use both decks.");
+      return;
+    }
+    const index = playable.findIndex(song => song.id === deckB?.id);
+    const nextIndex = index < 0
+      ? (direction > 0 ? 0 : playable.length - 1)
+      : (index + direction + playable.length) % playable.length;
+    setPlayingB(false);
+    setDeckB(playable[nextIndex]);
+    setNotice(`Loaded ${playable[nextIndex].title} into Deck B.`);
+  };
+
   const playDeckB = () => {
-    if (!deckB && visibleSongs.length) setDeckB(visibleSongs.find(s => s.id !== current?.id) || visibleSongs[0]);
-    else setDeckB(null);
+    if (!deckB) {
+      selectDeckBTrack(1);
+      return;
+    }
+    if (!localFiles[deckB.id]) {
+      setNotice("Deck B needs a local audio file. Use the previous/next buttons to choose an uploaded track.");
+      return;
+    }
+    setupAudio();
+    audioCtx.current?.resume();
+    setPlayingB(value => !value);
   };
   const FolderIcon = folders.find(f => f.id === activeFolder)?.icon || Folder;
 
@@ -167,7 +236,7 @@ function App() {
           <div className="mixer-heading"><div><div className="eyebrow"><AudioLines size={13}/> PERFORMANCE MODE</div><h2>DJ Console<span className="period">.</span></h2></div><div className="live-pill"><i/> MIXER STANDBY</div></div>
           <div className="decks">
             <Deck label="DECK A" accent="purple" song={current} playing={playing} onPlay={() => { if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])}/>
-            <Deck label="DECK B" accent="blue" song={deckB} playing={false} onPlay={playDeckB} onBack={() => setDeckB(visibleSongs[0] || null)} onNext={() => setDeckB(visibleSongs[1] || null)} isLocal={!!(deckB && localFiles[deckB.id])}/>
+            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])}/>
           </div>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
@@ -178,7 +247,8 @@ function App() {
       </section>
     </main>
     <footer className="player-bar"><div className="now-playing"><div className={`cover mini ${current?.color || "purple"}`}><Disc3 size={18}/></div><div><b>{current?.title || "Select a track"}</b><small>{current?.artist || "Your next mix starts here"}</small></div></div><div className="player-controls"><div className="transport"><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }}><SkipBack size={17}/></button><button className="play-main" onClick={() => { if (current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Choose a local audio track to play."); }}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }}><SkipForward size={17}/></button></div><div className="progress-wrap"><span>--:--</span><div className="progress"><i/></div><span>{current?.duration || "--:--"}</span></div></div><div className="player-right"><Volume2 size={17}/><div className="volume-line"><i/></div><button className="icon-button"><ListMusic size={17}/></button></div></footer>
-    <audio ref={audioRef} onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+    <audio ref={audioARef} onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+    <audio ref={audioBRef} onEnded={() => setPlayingB(false)} onPlay={() => setPlayingB(true)} onPause={() => setPlayingB(false)} />
     {showImport && <div className="modal-backdrop" onClick={() => setShowImport(false)}><form className="modal" onSubmit={submitPlaylist} onClick={e => e.stopPropagation()}><div className="modal-top"><div><div className="eyebrow"><Youtube size={13}/> PLAYLIST IMPORT</div><h2>Import from YouTube</h2></div><button type="button" className="icon-button" onClick={() => setShowImport(false)}><X size={18}/></button></div><p>Paste a public YouTube playlist URL. Playlist fetching will be enabled after we connect your YouTube Data API key.</p><label>PLAYLIST URL</label><input autoFocus value={playlistUrl} onChange={e => setPlaylistUrl(e.target.value)} placeholder="https://www.youtube.com/playlist?list=..."/><div className="modal-note"><Youtube size={16}/> This preview saves the link as an integration placeholder. It does not extract or download YouTube audio.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowImport(false)}>Cancel</button><button className="button primary" type="submit">Save playlist link</button></div></form></div>}
     {notice && <div className="toast" onClick={() => setNotice("")}>{notice}<X size={14}/></div>}
   </div>;
