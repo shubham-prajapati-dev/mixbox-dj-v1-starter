@@ -3,7 +3,7 @@ import {
   AudioLines, Disc3, Folder, FolderPlus, Headphones, Home, Library, ListMusic,
   MoreHorizontal, Music2, Pause, Play, Plus, Search, Settings, SkipBack,
   SkipForward, SlidersHorizontal, Upload, Volume2, Youtube, X, Radio, HardDrive,
-  Cloud, Sparkles, ChevronDown, AudioWaveform, Trash2
+  Cloud, Sparkles, ChevronDown, AudioWaveform, Trash2, PanelLeftClose, PanelLeftOpen
 } from "lucide-react";
 
 const initialFolders = [
@@ -34,6 +34,7 @@ function App() {
   const [playing, setPlaying] = useState(false);
   const [playingB, setPlayingB] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [playlistUrl, setPlaylistUrl] = useState("");
   const [notice, setNotice] = useState("Your local music workspace is ready.");
   const [deckB, setDeckB] = useState(null);
@@ -57,6 +58,7 @@ function App() {
   const gainARef = useRef(null);
   const gainBRef = useRef(null);
   const fileInput = useRef(null);
+  const folderInput = useRef(null);
 
   const visibleSongs = useMemo(() => songs.filter(s =>
     (activeFolder === "all" || s.folder === activeFolder) &&
@@ -155,16 +157,26 @@ function App() {
     setNotice(localFiles[song.id] ? `Loaded ${song.title} into Deck A.` : "Demo track selected. Add an audio file to enable playback.");
   };
   const addFiles = (event) => {
-    const selected = [...event.target.files || []];
+    const selected = [...(event.target.files || [])];
     if (!selected.length) return;
-    const additions = selected.map((file, i) => {
+    const audioFiles = selected.filter(file => file.type.startsWith("audio/") || /\.(mp3|wav|ogg|oga|m4a|aac|flac|aiff|aif|opus)$/i.test(file.name));
+    if (!audioFiles.length) {
+      setNotice("No supported audio files were found in that selection.");
+      event.target.value = "";
+      return;
+    }
+    const additions = audioFiles.map((file, i) => {
       const id = Date.now() + i;
       const url = URL.createObjectURL(file);
       setLocalFiles(prev => ({ ...prev, [id]: url }));
-      return { id, title: file.name.replace(/\.[^.]+$/, ""), artist: "Local audio file", album: "My uploads", duration: "—", folder: activeFolder === "all" ? "bollywood" : activeFolder, color: ["violet","orange","blue","pink","green"][i % 5], source: "Local" };
+      const relativePath = file.webkitRelativePath || file.name;
+      const pathParts = relativePath.split("/");
+      const parentFolder = pathParts.length > 2 ? pathParts.slice(1, -1).join(" / ") : "My uploads";
+      return { id, title: file.name.replace(/\.[^.]+$/, ""), artist: "Local audio file", album: parentFolder, duration: "—", folder: activeFolder === "all" ? "bollywood" : activeFolder, color: ["violet","orange","blue","pink","green"][i % 5], source: "Local" };
     });
     setSongs(prev => [...additions, ...prev]);
-    setNotice(`${additions.length} audio file(s) added to your library.`);
+    const ignored = selected.length - audioFiles.length;
+    setNotice(`${audioFiles.length} audio file(s) added${ignored ? `; skipped ${ignored} non-audio file(s)` : ""}.`);
     if (!current) setCurrent(additions[0]);
     event.target.value = "";
   };
@@ -278,9 +290,9 @@ function App() {
   };
   const FolderIcon = folders.find(f => f.id === activeFolder)?.icon || Folder;
 
-  return <div className="app-shell">
+  return <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><AudioLines size={23}/></div><div><b>mixbox<span>dj</span></b><small>PERSONAL MUSIC WORKSTATION</small></div></div>
+      <div className="brand"><div className="brand-mark"><AudioLines size={23}/></div><div><b>mixbox<span>dj</span></b><small>PERSONAL MUSIC WORKSTATION</small></div><button className="sidebar-toggle" title="Hide sidebar" onClick={() => setSidebarCollapsed(true)}><PanelLeftClose size={17}/></button></div>
       <button className={`nav-link ${activeFolder === "all" ? "active" : ""}`} onClick={() => setActiveFolder("all")}><Home size={17}/> Overview</button>
       <div className="side-label">YOUR LIBRARY <button title="Create folder" onClick={createFolder}><Plus size={15}/></button></div>
       <div className="folder-list">{folders.map(f => <button key={f.id} className={`nav-link ${activeFolder === f.id ? "active" : ""}`} onClick={() => setActiveFolder(f.id)}><f.icon size={17}/><span>{f.name}</span>{f.id === "all" && <em>{songs.length}</em>}</button>)}</div>
@@ -291,11 +303,12 @@ function App() {
         <div className="profile"><div className="avatar">M</div><div><b>My MixBox</b><small>Personal workspace</small></div><MoreHorizontal size={18}/></div>
       </div>
     </aside>
+    {sidebarCollapsed && <button className="sidebar-reopen" title="Show sidebar" aria-label="Show sidebar" onClick={() => setSidebarCollapsed(false)}><PanelLeftOpen size={19}/></button>}
 
     <main className="main">
       <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{activeFolder === "all" ? "Overview" : folders.find(f => f.id === activeFolder)?.name}</b></div><div className="top-actions"><div className="status"><i/> AUDIO ENGINE READY</div><button className="icon-button"><Settings size={17}/></button><div className="avatar small">M</div></div></header>
       <section className="content">
-        <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> YOUR SOUND. YOUR SPACE.</div><h1>Music Library<span className="period">.</span></h1><p>Organize your sound and take control of the mix.</p></div><div className="welcome-actions"><button className="button secondary" onClick={() => setShowImport(true)}><Youtube size={16}/> Import YouTube</button><button className="button primary" onClick={() => fileInput.current?.click()}><Upload size={16}/> Add music</button><input ref={fileInput} type="file" accept="audio/*" multiple hidden onChange={addFiles}/></div></div>
+        <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> YOUR SOUND. YOUR SPACE.</div><h1>Music Library<span className="period">.</span></h1><p>Organize your sound and take control of the mix.</p></div><div className="welcome-actions"><button className="button secondary" onClick={() => setShowImport(true)}><Youtube size={16}/> Import YouTube</button><button className="button secondary" onClick={() => folderInput.current?.click()}><FolderPlus size={16}/> Add folder</button><button className="button primary" onClick={() => fileInput.current?.click()}><Upload size={16}/> Add music</button><input ref={fileInput} type="file" accept="audio/*" multiple hidden onChange={addFiles}/><input ref={folderInput} type="file" accept="audio/*" multiple webkitdirectory="" directory="" hidden onChange={addFiles}/></div></div>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon purple"><Music2 size={18}/></div><div><small>TRACKS IN LIBRARY</small><strong>{songs.length}</strong></div><span className="stat-note">+ local uploads</span></div><div className="stat-card"><div className="stat-icon amber"><Folder size={18}/></div><div><small>COLLECTIONS</small><strong>{folders.length - 1}</strong></div><span className="stat-note">Your folders</span></div><div className="stat-card"><div className="stat-icon green"><Headphones size={18}/></div><div><small>DECKS READY</small><strong>02</strong></div><span className="stat-note">Dual deck setup</span></div></div>
         <div className="section-heading"><div><h2><FolderIcon size={19}/> {activeFolder === "all" ? "Your tracks" : folders.find(f => f.id === activeFolder)?.name}</h2><span>{visibleSongs.length} tracks in this view</span></div><div className="list-tools"><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tracks..."/><kbd>⌘ K</kbd></div><button className="icon-button"><SlidersHorizontal size={17}/></button></div></div>
         <div className="track-table"><div className="table-head"><span>#</span><span>TITLE</span><span>ALBUM</span><span>SOURCE</span><span>TIME</span><span></span></div>
