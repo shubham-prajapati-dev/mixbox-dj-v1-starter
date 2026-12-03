@@ -15,3 +15,15 @@
 .deck-scrub{margin-top:5px}
 .deck-scrub input{display:block;width:100%;height:4px;margin:0;accent-color:#9b82f7;cursor:pointer}
 .deck-scrub input:disabled{opacity:.35;cursor:not-allowed}
+
+/* BPM tempo matching controls */
+.bpm-input{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:48px}
+.bpm-input input{width:54px;min-width:0;border:1px solid #35445a;border-radius:5px;background:#0d1520;color:#e7edf6;text-align:right;padding:4px 5px;font:12px 'DM Mono';outline:none}
+.bpm-input input:focus{border-color:#9b82f7;box-shadow:0 0 0 2px #9b82f722}
+.bpm-input input::-webkit-inner-spin-button,.bpm-input input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.bpm-input small{font:8px 'DM Mono';color:#8291a6}
+.bpm-sync-actions{display:flex;align-items:center;gap:6px;margin-top:12px}
+.sync-button{width:100%;border:1px solid #7563c7;background:#302854;color:#e2d9ff;border-radius:6px;padding:8px 7px;font:9px 'DM Mono';letter-spacing:.35px;cursor:pointer}
+.sync-button:hover{background:#40336c;border-color:#a58dff}
+.sync-reset{border:1px solid #35445a;background:#182332;color:#aebbd0;border-radius:6px;padding:8px;font:9px 'DM Mono';cursor:pointer}
+.sync-hint{display:block;color:#718096;font:8px 'DM Mono';margin-top:6px;text-align:center}
