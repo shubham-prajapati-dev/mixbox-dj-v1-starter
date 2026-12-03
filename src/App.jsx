@@ -42,6 +42,8 @@ function App() {
   const [treble, setTreble] = useState(50);
   const [cross, setCross] = useState(50);
   const [volume, setVolume] = useState(80);
+  const [deckVolumeA, setDeckVolumeA] = useState(80);
+  const [deckVolumeB, setDeckVolumeB] = useState(80);
   const [timeA, setTimeA] = useState({ current: 0, duration: 0 });
   const [timeB, setTimeB] = useState({ current: 0, duration: 0 });
   const [bpmA, setBpmA] = useState("");
@@ -123,8 +125,8 @@ function App() {
     gainBRef.current = deckBChain.gain;
     // Apply the current crossfader position as soon as the audio graph is created.
     const position = cross / 100;
-    deckAChain.gain.gain.value = Math.cos(position * Math.PI / 2) * (volume / 100);
-    deckBChain.gain.gain.value = Math.sin(position * Math.PI / 2) * (volume / 100);
+    deckAChain.gain.gain.value = Math.cos(position * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100);
+    deckBChain.gain.gain.value = Math.sin(position * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100);
   };
 
   useEffect(() => {
@@ -136,8 +138,8 @@ function App() {
     a.high.gain.value = (treble - 50) * 0.24;
     // Deck B starts flat; each deck has its own independent signal chain.
     const position = cross / 100;
-    const gainA = Math.cos(position * Math.PI / 2) * (volume / 100);
-    const gainB = Math.sin(position * Math.PI / 2) * (volume / 100);
+    const gainA = Math.cos(position * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100);
+    const gainB = Math.sin(position * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100);
     // Smooth equal-power crossfade: avoid abrupt volume jumps while dragging.
     const now = audioCtx.current?.currentTime || 0;
     [ [gainARef.current, gainA], [gainBRef.current, gainB] ].forEach(([node, value]) => {
@@ -145,7 +147,7 @@ function App() {
       node.gain.cancelScheduledValues(now);
       node.gain.setTargetAtTime(value, now, 0.12);
     });
-  }, [bass, mid, treble, volume, cross]);
+  }, [bass, mid, treble, volume, cross, deckVolumeA, deckVolumeB]);
 
   const chooseSong = (song) => {
     setCurrent(song);
@@ -310,6 +312,7 @@ function App() {
           </div>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
+            <div className="channel-faders"><div className="panel-label">CHANNEL FADERS</div><div className="channel-fader-pair"><label className="channel-fader deck-a-fader"><span>A</span><input aria-label="Deck A channel volume" type="range" min="0" max="100" value={deckVolumeA} onChange={e => setDeckVolumeA(+e.target.value)}/><b>{deckVolumeA}</b></label><label className="channel-fader deck-b-fader"><span>B</span><input aria-label="Deck B channel volume" type="range" min="0" max="100" value={deckVolumeB} onChange={e => setDeckVolumeB(+e.target.value)}/><b>{deckVolumeB}</b></label></div></div>
             <div className="cross-area"><div className="panel-label">CROSSFADER</div><div className="cross-labels"><span>A</span><span>B</span></div><input className="cross-slider" type="range" min="0" max="100" value={cross} onChange={e => setCross(+e.target.value)}/><div className="cross-value">{cross < 45 ? "DECK A" : cross > 55 ? "DECK B" : "CENTER"} · {cross}%</div><div className="bpm-sync-actions"><button className="sync-button" onClick={syncBpm}>↔ {bpmSynced ? "BPM SYNCED" : "SYNC BPM (A → B)"}</button>{bpmSynced && <button className="sync-reset" onClick={resetBpmSync}>Reset</button>}</div><small className="sync-hint">Deck A is the tempo master</small></div>
             <div className="fx-area"><div className="panel-label">QUICK FX</div><button className="fx-button" onClick={() => setNotice("Echo effect is planned for the next audio-engine milestone.")}>ECHO</button><button className="fx-button" onClick={() => setNotice("Filter effect is planned for the next audio-engine milestone.")}>FILTER</button><button className="fx-button" onClick={() => setNotice("Loop controls are coming in the next milestone.")}>LOOP</button></div>
           </div>
