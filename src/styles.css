@@ -90,3 +90,23 @@
 .channel-fader>b{font:9px 'DM Mono';font-weight:400;color:#8997aa}
 @media(max-width:1050px){.mixer-panel{grid-template-columns:1fr 1fr}.channel-faders{border-right:0;padding:0 8px}.cross-area{border-right:0}}
 @media(max-width:760px){.mixer-panel{grid-template-columns:1fr 1fr}.channel-faders{padding:0 5px}.channel-fader-pair{gap:24px}}
+
+/* Folder import and hide/show library navigation */
+.brand{position:relative;padding-right:34px}
+.sidebar-toggle{position:absolute;right:0;top:1px;width:28px;height:28px;display:grid;place-items:center;border:1px solid #293548;background:#141d2a;color:#98a7bb;border-radius:6px}
+.sidebar-toggle:hover,.sidebar-reopen:hover{color:#eee8ff;border-color:#8f7bf0;background:#282343}
+.sidebar{transition:transform .22s ease,width .22s ease}
+.main,.player-bar{transition:margin-left .22s ease,left .22s ease}
+.sidebar-collapsed .sidebar{transform:translateX(-100%)}
+.sidebar-collapsed .main{margin-left:0}
+.sidebar-collapsed .player-bar{left:0}
+.sidebar-reopen{position:fixed;z-index:8;left:14px;top:14px;width:36px;height:36px;display:grid;place-items:center;border:1px solid #344158;border-radius:8px;background:#151e2b;color:#c3cddd;box-shadow:0 5px 18px #0006}
+.sidebar-collapsed .topbar{padding-left:62px}
+.welcome-actions{flex-wrap:wrap}
+@media(max-width:760px){
+  .sidebar-collapsed .main{margin-left:0}
+  .sidebar-collapsed .player-bar{left:0}
+  .sidebar-toggle{right:0}
+  .welcome-actions{gap:7px}
+  .welcome-actions .button{min-width:calc(50% - 4px)}
+}
