@@ -44,6 +44,9 @@ function App() {
   const [volume, setVolume] = useState(80);
   const [timeA, setTimeA] = useState({ current: 0, duration: 0 });
   const [timeB, setTimeB] = useState({ current: 0, duration: 0 });
+  const [bpmA, setBpmA] = useState("");
+  const [bpmB, setBpmB] = useState("");
+  const [bpmSynced, setBpmSynced] = useState(false);
   const [localFiles, setLocalFiles] = useState({});
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
@@ -235,6 +238,29 @@ function App() {
     (deck === "A" ? setTimeA : setTimeB)(prev => ({ ...prev, current: next }));
   };
 
+  const syncBpm = () => {
+    const master = Number(bpmA);
+    const target = Number(bpmB);
+    if (!current || !deckB || !localFiles[current.id] || !localFiles[deckB.id]) {
+      setNotice("Load a local audio track into both decks before syncing BPM.");
+      return;
+    }
+    if (!Number.isFinite(master) || !Number.isFinite(target) || master < 40 || master > 240 || target < 40 || target > 240) {
+      setNotice("Enter a valid BPM for both decks (40–240) before syncing.");
+      return;
+    }
+    const audioB = audioBRef.current;
+    if (!audioB) return;
+    audioB.playbackRate = master / target;
+    setBpmSynced(true);
+    setNotice(`Deck B tempo matched to Deck A: ${master} BPM. Playback speed adjusted to ${(master / target).toFixed(3)}×.`);
+  };
+  const resetBpmSync = () => {
+    if (audioBRef.current) audioBRef.current.playbackRate = 1;
+    setBpmSynced(false);
+    setNotice("Deck B tempo sync reset to its original speed.");
+  };
+
   const playDeckB = () => {
     if (!deckB) {
       selectDeckBTrack(1);
@@ -279,12 +305,12 @@ function App() {
         <section className="mixer-section">
           <div className="mixer-heading"><div><div className="eyebrow"><AudioLines size={13}/> PERFORMANCE MODE</div><h2>DJ Console<span className="period">.</span></h2></div><div className="live-pill"><i/> MIXER STANDBY</div></div>
           <div className="decks">
-            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])}/>
-            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])}/>
+            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} bpm={bpmA} onBpmChange={value => { setBpmA(value); setBpmSynced(false); }} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])}/>
+            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} bpm={bpmB} onBpmChange={value => { setBpmB(value); setBpmSynced(false); }} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])}/>
           </div>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
-            <div className="cross-area"><div className="panel-label">CROSSFADER</div><div className="cross-labels"><span>A</span><span>B</span></div><input className="cross-slider" type="range" min="0" max="100" value={cross} onChange={e => setCross(+e.target.value)}/><div className="cross-value">{cross < 45 ? "DECK A" : cross > 55 ? "DECK B" : "CENTER"} · {cross}%</div></div>
+            <div className="cross-area"><div className="panel-label">CROSSFADER</div><div className="cross-labels"><span>A</span><span>B</span></div><input className="cross-slider" type="range" min="0" max="100" value={cross} onChange={e => setCross(+e.target.value)}/><div className="cross-value">{cross < 45 ? "DECK A" : cross > 55 ? "DECK B" : "CENTER"} · {cross}%</div><div className="bpm-sync-actions"><button className="sync-button" onClick={syncBpm}>↔ {bpmSynced ? "BPM SYNCED" : "SYNC BPM (A → B)"}</button>{bpmSynced && <button className="sync-reset" onClick={resetBpmSync}>Reset</button>}</div><small className="sync-hint">Deck A is the tempo master</small></div>
             <div className="fx-area"><div className="panel-label">QUICK FX</div><button className="fx-button" onClick={() => setNotice("Echo effect is planned for the next audio-engine milestone.")}>ECHO</button><button className="fx-button" onClick={() => setNotice("Filter effect is planned for the next audio-engine milestone.")}>FILTER</button><button className="fx-button" onClick={() => setNotice("Loop controls are coming in the next milestone.")}>LOOP</button></div>
           </div>
         </section>
@@ -298,10 +324,10 @@ function App() {
   </div>;
 }
 
-function Deck({ label, accent, song, playing, time, onSeek, onDrop, onPlay, onBack, onNext, isLocal }) {
+function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, onDrop, onPlay, onBack, onNext, isLocal }) {
   const duration = time?.duration || 0;
   const currentTime = time?.current || 0;
-  return <div className={`deck-card ${accent}`} onDragOver={e => e.preventDefault()} onDrop={onDrop}><div className="deck-top"><span>{label}</span><span className="deck-source">{isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span></div><div className="deck-main"><div className={`deck-art ${song?.color || accent}`}><Disc3 size={54} strokeWidth={1.2}/><div className="art-center"/></div><div className="deck-info"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Choose a song from your library"}</span><small>{song?.album || "—"}</small></div></div><div className="waveform">{Array.from({length:58},(_,i)=><i key={i} style={{height:`${12 + ((i*17+7)%31)}px`,opacity: song ? .35 + ((i%5)*.12) : .16}}/>)}</div><div className="deck-scrub"><input aria-label={`${label} seek position`} type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!isLocal || !duration} onChange={e => onSeek(e.target.value)}/></div><div className="deck-bottom"><div className="deck-time"><b>{fmt(currentTime)}</b><span>/ {fmt(duration)}</span></div><div className="deck-buttons"><button onClick={onBack}><SkipBack size={16}/></button><button className="deck-play" onClick={onPlay}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button><button onClick={onNext}><SkipForward size={16}/></button></div><div className="bpm"><b>—</b><small>BPM</small></div></div></div>;
+  return <div className={`deck-card ${accent}`} onDragOver={e => e.preventDefault()} onDrop={onDrop}><div className="deck-top"><span>{label}</span><span className="deck-source">{isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span></div><div className="deck-main"><div className={`deck-art ${song?.color || accent}`}><Disc3 size={54} strokeWidth={1.2}/><div className="art-center"/></div><div className="deck-info"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Choose a song from your library"}</span><small>{song?.album || "—"}</small></div></div><div className="waveform">{Array.from({length:58},(_,i)=><i key={i} style={{height:`${12 + ((i*17+7)%31)}px`,opacity: song ? .35 + ((i%5)*.12) : .16}}/>)}</div><div className="deck-scrub"><input aria-label={`${label} seek position`} type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!isLocal || !duration} onChange={e => onSeek(e.target.value)}/></div><div className="deck-bottom"><div className="deck-time"><b>{fmt(currentTime)}</b><span>/ {fmt(duration)}</span></div><div className="deck-buttons"><button onClick={onBack}><SkipBack size={16}/></button><button className="deck-play" onClick={onPlay}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button><button onClick={onNext}><SkipForward size={16}/></button></div><label className="bpm-input"><input aria-label={`${label} BPM`} type="number" min="40" max="240" step="0.1" value={bpm} placeholder="—" onChange={e => onBpmChange(e.target.value)}/><small>BPM</small></label></div></div>;
 }
 function Knob({ label, value, set }) {
   const angle = -135 + value * 2.7;
