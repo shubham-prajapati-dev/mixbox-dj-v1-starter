@@ -327,7 +327,37 @@ function App() {
 function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, onDrop, onPlay, onBack, onNext, isLocal }) {
   const duration = time?.duration || 0;
   const currentTime = time?.current || 0;
-  return <div className={`deck-card ${accent}`} onDragOver={e => e.preventDefault()} onDrop={onDrop}><div className="deck-top"><span>{label}</span><span className="deck-source">{isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span></div><div className="deck-main"><div className={`deck-art ${song?.color || accent}`}><Disc3 size={54} strokeWidth={1.2}/><div className="art-center"/></div><div className="deck-info"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Choose a song from your library"}</span><small>{song?.album || "—"}</small></div></div><div className="waveform">{Array.from({length:58},(_,i)=><i key={i} style={{height:`${12 + ((i*17+7)%31)}px`,opacity: song ? .35 + ((i%5)*.12) : .16}}/>)}</div><div className="deck-scrub"><input aria-label={`${label} seek position`} type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!isLocal || !duration} onChange={e => onSeek(e.target.value)}/></div><div className="deck-bottom"><div className="deck-time"><b>{fmt(currentTime)}</b><span>/ {fmt(duration)}</span></div><div className="deck-buttons"><button onClick={onBack}><SkipBack size={16}/></button><button className="deck-play" onClick={onPlay}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button><button onClick={onNext}><SkipForward size={16}/></button></div><label className="bpm-input"><input aria-label={`${label} BPM`} type="number" min="40" max="240" step="0.1" value={bpm} placeholder="—" onChange={e => onBpmChange(e.target.value)}/><small>BPM</small></label></div></div>;
+  const progress = duration ? (currentTime / duration) * 100 : 0;
+  return <div className={`deck-card ${accent}`} onDragOver={e => e.preventDefault()} onDrop={onDrop}>
+    <div className="deck-top">
+      <span className="deck-name">{label}</span>
+      <span className="deck-source"><i/> {isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span>
+    </div>
+    <div className="deck-trackline">
+      <div className="deck-track-copy"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Drag a track here or load from your library"}</span></div>
+      <span className="deck-track-duration">{fmt(duration || 0)}</span>
+    </div>
+    <div className="deck-wave-wrap">
+      <div className="deck-waveform">{Array.from({length:76},(_,i)=><i key={i} style={{height:`${8 + ((i*19+11)%29)}px`}}/>)}</div>
+      <div className="deck-wave-progress" style={{width:`${progress}%`}}/>
+    </div>
+    <div className="deck-performance">
+      <div className="deck-jog" aria-label={`${label} virtual turntable`}>
+        <div className="jog-vinyl">{Array.from({length:5},(_,i)=><i key={i}/>)}<div className={`jog-label ${song?.color || accent}`}><Disc3 size={26}/></div></div>
+        <div className="jog-arm"><i/></div>
+      </div>
+      <div className="deck-track-controls">
+        <div className="deck-time"><b>{fmt(currentTime)}</b><span>/ {fmt(duration)}</span></div>
+        <input className="deck-scrub" aria-label={`${label} seek position`} type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!isLocal || !duration} onChange={e => onSeek(e.target.value)}/>
+        <div className="deck-transport">
+          <button onClick={onBack} title="Previous track"><SkipBack size={17}/></button>
+          <button className="deck-play" onClick={onPlay} title={playing ? "Pause" : "Play"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
+          <button onClick={onNext} title="Next track"><SkipForward size={17}/></button>
+          <label className="bpm-input"><input aria-label={`${label} BPM`} type="number" min="40" max="240" step="0.1" value={bpm} placeholder="—" onChange={e => onBpmChange(e.target.value)}/><small>MANUAL BPM</small></label>
+        </div>
+      </div>
+    </div>
+  </div>;
 }
 function Knob({ label, value, set }) {
   const angle = -135 + value * 2.7;
