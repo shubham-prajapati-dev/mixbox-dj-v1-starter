@@ -42,6 +42,8 @@ function App() {
   const [treble, setTreble] = useState(50);
   const [cross, setCross] = useState(50);
   const [volume, setVolume] = useState(80);
+  const [timeA, setTimeA] = useState({ current: 0, duration: 0 });
+  const [timeB, setTimeB] = useState({ current: 0, duration: 0 });
   const [localFiles, setLocalFiles] = useState({});
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
@@ -127,8 +129,13 @@ function App() {
     const position = cross / 100;
     const gainA = Math.cos(position * Math.PI / 2) * (volume / 100);
     const gainB = Math.sin(position * Math.PI / 2) * (volume / 100);
-    if (gainARef.current) gainARef.current.gain.value = gainA;
-    if (gainBRef.current) gainBRef.current.gain.value = gainB;
+    // Smooth equal-power crossfade: avoid abrupt volume jumps while dragging.
+    const now = audioCtx.current?.currentTime || 0;
+    [ [gainARef.current, gainA], [gainBRef.current, gainB] ].forEach(([node, value]) => {
+      if (!node) return;
+      node.gain.cancelScheduledValues(now);
+      node.gain.setTargetAtTime(value, now, 0.12);
+    });
   }, [bass, mid, treble, volume, cross]);
 
   const chooseSong = (song) => {
@@ -191,6 +198,37 @@ function App() {
     setNotice(`Loaded ${playable[nextIndex].title} into Deck B.`);
   };
 
+  const loadToDeckA = (song) => {
+    setCurrent(song);
+    setPlaying(false);
+    setTimeA({ current: 0, duration: 0 });
+    setNotice(localFiles[song.id] ? `Loaded ${song.title} into Deck A.` : "This is a demo track. Add a local audio file to play it.");
+  };
+  const loadToDeckB = (song) => {
+    if (!localFiles[song.id]) {
+      setNotice("Only uploaded local audio files can currently play on the decks.");
+      return;
+    }
+    setDeckB(song);
+    setPlayingB(false);
+    setTimeB({ current: 0, duration: 0 });
+    setNotice(`Loaded ${song.title} into Deck B.`);
+  };
+  const handleDeckDrop = (deck, event) => {
+    event.preventDefault();
+    const id = Number(event.dataTransfer.getData("text/plain"));
+    const song = songs.find(item => item.id === id);
+    if (!song) return;
+    if (deck === "A") loadToDeckA(song);
+    else loadToDeckB(song);
+  };
+  const seekDeck = (deck, value) => {
+    const audio = deck === "A" ? audioARef.current : audioBRef.current;
+    const next = Number(value);
+    if (audio && Number.isFinite(next)) audio.currentTime = next;
+    (deck === "A" ? setTimeA : setTimeB)(prev => ({ ...prev, current: next }));
+  };
+
   const playDeckB = () => {
     if (!deckB) {
       selectDeckBTrack(1);
@@ -227,7 +265,7 @@ function App() {
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon purple"><Music2 size={18}/></div><div><small>TRACKS IN LIBRARY</small><strong>{songs.length}</strong></div><span className="stat-note">+ local uploads</span></div><div className="stat-card"><div className="stat-icon amber"><Folder size={18}/></div><div><small>COLLECTIONS</small><strong>{folders.length - 1}</strong></div><span className="stat-note">Your folders</span></div><div className="stat-card"><div className="stat-icon green"><Headphones size={18}/></div><div><small>DECKS READY</small><strong>02</strong></div><span className="stat-note">Dual deck setup</span></div></div>
         <div className="section-heading"><div><h2><FolderIcon size={19}/> {activeFolder === "all" ? "Your tracks" : folders.find(f => f.id === activeFolder)?.name}</h2><span>{visibleSongs.length} tracks in this view</span></div><div className="list-tools"><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tracks..."/><kbd>⌘ K</kbd></div><button className="icon-button"><SlidersHorizontal size={17}/></button></div></div>
         <div className="track-table"><div className="table-head"><span>#</span><span>TITLE</span><span>ALBUM</span><span>SOURCE</span><span>TIME</span><span></span></div>
-          {visibleSongs.map((song, i) => <div className={`track-row ${current?.id === song.id ? "selected" : ""}`} key={song.id} onDoubleClick={() => chooseSong(song)}><span className="track-number">{current?.id === song.id && playing ? <AudioWaveform size={16}/> : String(i + 1).padStart(2,"0")}</span><div className="track-title"><div className={`cover ${song.color}`}><Disc3 size={20}/></div><div><b>{song.title}</b><small>{song.artist}</small></div></div><span className="album">{song.album}</span><span><i className={`source-dot ${song.source === "Local" ? "local" : ""}`}/>{song.source}</span><span className="duration">{song.duration}</span><button className="row-more" title="Move to folder" onClick={() => moveSong(song)}><MoreHorizontal size={18}/></button></div>)}
+          {visibleSongs.map((song, i) => <div className={`track-row ${current?.id === song.id ? "selected" : ""}`} key={song.id} draggable onDragStart={e => { e.dataTransfer.setData("text/plain", String(song.id)); e.dataTransfer.effectAllowed = "copy"; }} onDoubleClick={() => loadToDeckA(song)}><span className="track-number">{current?.id === song.id && playing ? <AudioWaveform size={16}/> : String(i + 1).padStart(2,"0")}</span><div className="track-title"><div className={`cover ${song.color}`}><Disc3 size={20}/></div><div className="track-meta"><b>{song.title}</b><small>{song.artist}</small><div className="load-actions"><button onClick={e => { e.stopPropagation(); loadToDeckA(song); }}>Load A</button><button onClick={e => { e.stopPropagation(); loadToDeckB(song); }}>Load B</button></div></div></div><span className="album">{song.album}</span><span><i className={`source-dot ${song.source === "Local" ? "local" : ""}`}/>{song.source}</span><span className="duration">{song.duration}</span><button className="row-more" title="Move to folder" onClick={() => moveSong(song)}><MoreHorizontal size={18}/></button></div>)}
           {!visibleSongs.length && <div className="empty-state"><Music2 size={28}/><b>No tracks found</b><span>Try another folder or search term.</span></div>}
         </div>
         <div className="hint-line"><Sparkles size={14}/> Tip: Double-click a track to load it into Deck A. Add your own audio files to enable EQ and playback in this preview.</div>
@@ -235,8 +273,8 @@ function App() {
         <section className="mixer-section">
           <div className="mixer-heading"><div><div className="eyebrow"><AudioLines size={13}/> PERFORMANCE MODE</div><h2>DJ Console<span className="period">.</span></h2></div><div className="live-pill"><i/> MIXER STANDBY</div></div>
           <div className="decks">
-            <Deck label="DECK A" accent="purple" song={current} playing={playing} onPlay={() => { if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])}/>
-            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])}/>
+            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])}/>
+            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])}/>
           </div>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
@@ -247,15 +285,17 @@ function App() {
       </section>
     </main>
     <footer className="player-bar"><div className="now-playing"><div className={`cover mini ${current?.color || "purple"}`}><Disc3 size={18}/></div><div><b>{current?.title || "Select a track"}</b><small>{current?.artist || "Your next mix starts here"}</small></div></div><div className="player-controls"><div className="transport"><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }}><SkipBack size={17}/></button><button className="play-main" onClick={() => { if (current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Choose a local audio track to play."); }}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }}><SkipForward size={17}/></button></div><div className="progress-wrap"><span>--:--</span><div className="progress"><i/></div><span>{current?.duration || "--:--"}</span></div></div><div className="player-right"><Volume2 size={17}/><div className="volume-line"><i/></div><button className="icon-button"><ListMusic size={17}/></button></div></footer>
-    <audio ref={audioARef} onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-    <audio ref={audioBRef} onEnded={() => setPlayingB(false)} onPlay={() => setPlayingB(true)} onPause={() => setPlayingB(false)} />
+    <audio ref={audioARef} onTimeUpdate={e => setTimeA({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onLoadedMetadata={e => setTimeA({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+    <audio ref={audioBRef} onTimeUpdate={e => setTimeB({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onLoadedMetadata={e => setTimeB({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onEnded={() => setPlayingB(false)} onPlay={() => setPlayingB(true)} onPause={() => setPlayingB(false)} />
     {showImport && <div className="modal-backdrop" onClick={() => setShowImport(false)}><form className="modal" onSubmit={submitPlaylist} onClick={e => e.stopPropagation()}><div className="modal-top"><div><div className="eyebrow"><Youtube size={13}/> PLAYLIST IMPORT</div><h2>Import from YouTube</h2></div><button type="button" className="icon-button" onClick={() => setShowImport(false)}><X size={18}/></button></div><p>Paste a public YouTube playlist URL. Playlist fetching will be enabled after we connect your YouTube Data API key.</p><label>PLAYLIST URL</label><input autoFocus value={playlistUrl} onChange={e => setPlaylistUrl(e.target.value)} placeholder="https://www.youtube.com/playlist?list=..."/><div className="modal-note"><Youtube size={16}/> This preview saves the link as an integration placeholder. It does not extract or download YouTube audio.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowImport(false)}>Cancel</button><button className="button primary" type="submit">Save playlist link</button></div></form></div>}
     {notice && <div className="toast" onClick={() => setNotice("")}>{notice}<X size={14}/></div>}
   </div>;
 }
 
-function Deck({ label, accent, song, playing, onPlay, onBack, onNext, isLocal }) {
-  return <div className={`deck-card ${accent}`}><div className="deck-top"><span>{label}</span><span className="deck-source">{isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span></div><div className="deck-main"><div className={`deck-art ${song?.color || accent}`}><Disc3 size={54} strokeWidth={1.2}/><div className="art-center"/></div><div className="deck-info"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Choose a song from your library"}</span><small>{song?.album || "—"}</small></div></div><div className="waveform">{Array.from({length:58},(_,i)=><i key={i} style={{height:`${12 + ((i*17+7)%31)}px`,opacity: song ? .35 + ((i%5)*.12) : .16}}/>)}</div><div className="deck-bottom"><div className="deck-time"><b>00:00</b><span>/ {song?.duration || "00:00"}</span></div><div className="deck-buttons"><button onClick={onBack}><SkipBack size={16}/></button><button className="deck-play" onClick={onPlay}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button><button onClick={onNext}><SkipForward size={16}/></button></div><div className="bpm"><b>—</b><small>BPM</small></div></div></div>;
+function Deck({ label, accent, song, playing, time, onSeek, onDrop, onPlay, onBack, onNext, isLocal }) {
+  const duration = time?.duration || 0;
+  const currentTime = time?.current || 0;
+  return <div className={`deck-card ${accent}`} onDragOver={e => e.preventDefault()} onDrop={onDrop}><div className="deck-top"><span>{label}</span><span className="deck-source">{isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span></div><div className="deck-main"><div className={`deck-art ${song?.color || accent}`}><Disc3 size={54} strokeWidth={1.2}/><div className="art-center"/></div><div className="deck-info"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Choose a song from your library"}</span><small>{song?.album || "—"}</small></div></div><div className="waveform">{Array.from({length:58},(_,i)=><i key={i} style={{height:`${12 + ((i*17+7)%31)}px`,opacity: song ? .35 + ((i%5)*.12) : .16}}/>)}</div><div className="deck-scrub"><input aria-label={`${label} seek position`} type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!isLocal || !duration} onChange={e => onSeek(e.target.value)}/></div><div className="deck-bottom"><div className="deck-time"><b>{fmt(currentTime)}</b><span>/ {fmt(duration)}</span></div><div className="deck-buttons"><button onClick={onBack}><SkipBack size={16}/></button><button className="deck-play" onClick={onPlay}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button><button onClick={onNext}><SkipForward size={16}/></button></div><div className="bpm"><b>—</b><small>BPM</small></div></div></div>;
 }
 function Knob({ label, value, set }) {
   const angle = -135 + value * 2.7;
