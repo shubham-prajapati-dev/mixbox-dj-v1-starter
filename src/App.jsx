@@ -328,7 +328,7 @@ function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, on
   const duration = time?.duration || 0;
   const currentTime = time?.current || 0;
   const progress = duration ? (currentTime / duration) * 100 : 0;
-  return <div className={`deck-card ${accent}`} onDragOver={e => e.preventDefault()} onDrop={onDrop}>
+  return <div className={`deck-card ${accent} ${playing ? "is-playing" : ""}`} onDragOver={e => e.preventDefault()} onDrop={onDrop}>
     <div className="deck-top">
       <span className="deck-name">{label}</span>
       <span className="deck-source"><i/> {isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span>
