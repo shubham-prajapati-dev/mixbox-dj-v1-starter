@@ -76,3 +76,17 @@
 @keyframes vinyl-spin{to{transform:rotate(360deg)}}
 @media(max-width:760px){.deck-performance{grid-template-columns:112px minmax(0,1fr);gap:10px}.jog-vinyl{width:104px;height:104px}.deck-jog{height:112px}.jog-arm{right:0;top:12px}.deck-transport{gap:5px}.deck-transport>button{width:26px;height:28px}.deck-transport .deck-play{width:32px}.bpm-input{min-width:48px}.bpm-input input{width:50px}}
 @media(max-width:420px){.deck-performance{grid-template-columns:92px minmax(0,1fr);gap:8px}.jog-vinyl{width:86px;height:86px}.deck-jog{height:96px}.jog-label{width:34px;height:34px}.jog-arm{transform:scale(.8) rotate(112deg);right:-3px}.deck-transport{flex-wrap:wrap}.bpm-input{margin-left:0}}
+
+/* Independent channel volume faders for each deck */
+.mixer-panel{grid-template-columns:1.2fr .8fr 1fr .75fr}
+.channel-faders{min-width:0;padding:0 12px;border-right:1px solid #273244}
+.channel-fader-pair{height:112px;display:flex;justify-content:center;align-items:center;gap:27px;padding-top:8px}
+.channel-fader{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:5px}
+.channel-fader>span{font:10px 'DM Mono';font-weight:600;color:#b7a5ff}
+.channel-fader.deck-b-fader>span{color:#83c9fa}
+.channel-fader input{appearance:none;-webkit-appearance:none;writing-mode:vertical-lr;direction:rtl;width:5px;height:72px;margin:0;cursor:pointer;border-radius:8px;background:linear-gradient(to bottom,#313b50,#151d2a);accent-color:#a58dff}
+.channel-fader input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:12px;border:1px solid #8992a7;border-radius:3px;background:linear-gradient(#c5c9d2,#646d7d);box-shadow:0 2px 4px #0008}
+.channel-fader input::-moz-range-thumb{width:18px;height:12px;border:1px solid #8992a7;border-radius:3px;background:linear-gradient(#c5c9d2,#646d7d);box-shadow:0 2px 4px #0008}
+.channel-fader>b{font:9px 'DM Mono';font-weight:400;color:#8997aa}
+@media(max-width:1050px){.mixer-panel{grid-template-columns:1fr 1fr}.channel-faders{border-right:0;padding:0 8px}.cross-area{border-right:0}}
+@media(max-width:760px){.mixer-panel{grid-template-columns:1fr 1fr}.channel-faders{padding:0 5px}.channel-fader-pair{gap:24px}}
