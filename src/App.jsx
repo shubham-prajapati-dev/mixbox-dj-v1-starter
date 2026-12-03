@@ -60,6 +60,7 @@ function App() {
 
   useEffect(() => {
     const audio = audioARef.current;
+    setTimeA({ current: 0, duration: 0 });
     if (!audio || !current || !localFiles[current.id]) {
       if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
       setPlaying(false);
@@ -73,6 +74,7 @@ function App() {
 
   useEffect(() => {
     const audio = audioBRef.current;
+    setTimeB({ current: 0, duration: 0 });
     if (!audio || !deckB || !localFiles[deckB.id]) {
       if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
       setPlayingB(false);
@@ -116,6 +118,10 @@ function App() {
     filters.current = { A: deckAChain, B: deckBChain };
     gainARef.current = deckAChain.gain;
     gainBRef.current = deckBChain.gain;
+    // Apply the current crossfader position as soon as the audio graph is created.
+    const position = cross / 100;
+    deckAChain.gain.gain.value = Math.cos(position * Math.PI / 2) * (volume / 100);
+    deckBChain.gain.gain.value = Math.sin(position * Math.PI / 2) * (volume / 100);
   };
 
   useEffect(() => {
