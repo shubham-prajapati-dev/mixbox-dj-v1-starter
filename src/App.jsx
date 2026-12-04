@@ -119,7 +119,9 @@ function App() {
     const audio = audioARef.current;
     if (!audio) return;
     if (current?.youtubeVideoId) {
-      if (playing) ytPlayerARef.current?.playVideo(); else ytPlayerARef.current?.pauseVideo();
+      const player = ytPlayerARef.current;
+      if (playing && typeof player?.playVideo === "function") player.playVideo();
+      else if (!playing && typeof player?.pauseVideo === "function") player.pauseVideo();
       audio.pause();
       return;
     }
@@ -131,7 +133,9 @@ function App() {
     const audio = audioBRef.current;
     if (!audio) return;
     if (deckB?.youtubeVideoId) {
-      if (playingB) ytPlayerBRef.current?.playVideo(); else ytPlayerBRef.current?.pauseVideo();
+      const player = ytPlayerBRef.current;
+      if (playingB && typeof player?.playVideo === "function") player.playVideo();
+      else if (!playingB && typeof player?.pauseVideo === "function") player.pauseVideo();
       audio.pause();
       return;
     }
@@ -382,7 +386,7 @@ function App() {
       return;
     }
     if (deckB.youtubeVideoId) {
-      if (!ytPlayerBRef.current) { setNotice("YouTube player is still loading. Try again shortly."); return; }
+      if (typeof ytPlayerBRef.current?.playVideo !== "function" || typeof ytPlayerBRef.current?.pauseVideo !== "function") { setNotice("YouTube player is still loading. Try again shortly."); return; }
       setPlayingB(value => !value);
       return;
     }
@@ -426,7 +430,7 @@ function App() {
         <section className="mixer-section">
           <div className="mixer-heading"><div><div className="eyebrow"><AudioLines size={13}/> PERFORMANCE MODE</div><h2>DJ Console<span className="period">.</span></h2></div><div className="live-pill"><i/> MIXER STANDBY</div></div>
           <div className="decks">
-            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} bpm={bpmA} onBpmChange={value => { setBpmA(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if (current?.youtubeVideoId) { if (!ytPlayerARef.current) { setNotice("YouTube player is still loading. Try again shortly."); return; } setPlaying(value => !value); } else if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])} youtubeVideoId={current?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerARef} playerVolume={Math.round(Math.cos((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100) * 100)} onYoutubeTime={setTimeA} onYoutubePlayState={setPlaying}/>
+            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} bpm={bpmA} onBpmChange={value => { setBpmA(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if (current?.youtubeVideoId) { if (typeof ytPlayerARef.current?.playVideo !== "function" || typeof ytPlayerARef.current?.pauseVideo !== "function") { setNotice("YouTube player is still loading. Try again shortly."); return; } setPlaying(value => !value); } else if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])} youtubeVideoId={current?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerARef} playerVolume={Math.round(Math.cos((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100) * 100)} onYoutubeTime={setTimeA} onYoutubePlayState={setPlaying}/>
             <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} bpm={bpmB} onBpmChange={value => { setBpmB(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])} youtubeVideoId={deckB?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerBRef} playerVolume={Math.round(Math.sin((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100) * 100)} onYoutubeTime={setTimeB} onYoutubePlayState={setPlayingB}/>
           </div>
           <div className="mixer-panel">
@@ -495,7 +499,6 @@ function YoutubeDeckPlayer({ videoId, apiReady, playerRef, playerVolume, onTime,
         onError:()=>onPlayState(false)
       }
     });
-    playerRef.current=player;
     const timer=window.setInterval(()=>{if(playerRef.current!==player)return;try{onTime({current:player.getCurrentTime()||0,duration:player.getDuration()||0});}catch{}},500);
     return ()=>{window.clearInterval(timer);try{player.destroy();}catch{}if(playerRef.current===player)playerRef.current=null;};
   },[videoId,apiReady]);
