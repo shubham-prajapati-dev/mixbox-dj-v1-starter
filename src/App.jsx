@@ -536,7 +536,12 @@ function YoutubeDeckPlayer({ videoId, apiReady, playerRef, playerVolume, onTime,
       playerVars:{playsinline:1, rel:0, controls:1, origin:window.location.origin},
       events:{
         onReady:event=>{playerRef.current=event.target;event.target.setVolume(Math.max(0,Math.min(100,playerVolume||0)));onTime({current:0,duration:event.target.getDuration()||0});},
-        onStateChange:event=>{onPlayState(event.data===window.YT.PlayerState.PLAYING);onTime({current:event.target.getCurrentTime()||0,duration:event.target.getDuration()||0});},
+        onStateChange:event=>{
+          const state=event.data;
+          if(state===window.YT.PlayerState.PLAYING) onPlayState(true);
+          else if(state===window.YT.PlayerState.PAUSED || state===window.YT.PlayerState.ENDED) onPlayState(false);
+          onTime({current:event.target.getCurrentTime()||0,duration:event.target.getDuration()||0});
+        },
         onError:()=>onPlayState(false)
       }
     });
