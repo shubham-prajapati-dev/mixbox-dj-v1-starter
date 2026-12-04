@@ -35,6 +35,10 @@ function App() {
   const [songs, setSongs] = useState(seedSongs);
   const [activeFolder, setActiveFolder] = useState("all");
   const [query, setQuery] = useState("");
+  const [searchMode, setSearchMode] = useState("local");
+  const [onlineResults, setOnlineResults] = useState([]);
+  const [onlineSearching, setOnlineSearching] = useState(false);
+  const [onlineSearched, setOnlineSearched] = useState(false);
   const [current, setCurrent] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [playingB, setPlayingB] = useState(false);
@@ -263,6 +267,40 @@ function App() {
     setSongs(prev => prev.map(s => s.id === song.id ? { ...s, folder: target.id } : s));
     setNotice(`Moved "${song.title}" to ${target.name}.`);
   };
+  const searchOnline = async (e) => {
+    e?.preventDefault?.();
+    const term = query.trim();
+    if (!term) { setNotice("Type a song name or artist to search YouTube."); return; }
+    const key = youtubeApiKey.trim();
+    if (!key) { setNotice("Add your YouTube Data API v3 key in Import YouTube before online search."); setShowImport(true); return; }
+    setOnlineSearching(true);
+    setOnlineSearched(true);
+    try {
+      const params = new URLSearchParams({ part: "snippet", type: "video", videoCategoryId: "10", maxResults: "20", q: term, key });
+      const response = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "YouTube search failed.");
+      const results = (data.items || []).filter(item => item.id?.videoId).map((item, index) => ({
+        id: `yt-search-${item.id.videoId}`,
+        youtubeVideoId: item.id.videoId,
+        youtubeUrl: `https://www.youtube.com/watch?v=${item.id.videoId}`,
+        title: item.snippet?.title || "Untitled video",
+        artist: item.snippet?.channelTitle || "YouTube",
+        album: "YouTube search",
+        duration: "—",
+        folder: "online-search",
+        color: ["violet","orange","blue","pink","green","cyan"][index % 6],
+        source: "YouTube",
+        thumbnail: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || ""
+      }));
+      setOnlineResults(results);
+      setNotice(results.length ? `Found ${results.length} YouTube results for "${term}".` : "No YouTube videos found. Try another search.");
+    } catch (error) {
+      setOnlineResults([]);
+      setNotice(error.message || "Online search failed.");
+    } finally { setOnlineSearching(false); }
+  };
+
   const submitPlaylist = async (e) => {
     e.preventDefault();
     const playlistId = parseYouTubePlaylistId(playlistUrl);
@@ -420,10 +458,13 @@ function App() {
       <section className="content">
         <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> YOUR SOUND. YOUR SPACE.</div><h1>Music Library<span className="period">.</span></h1><p>Organize your sound and take control of the mix.</p></div><div className="welcome-actions"><button className="button secondary" onClick={() => setShowImport(true)}><Youtube size={16}/> Import YouTube</button><button className="button secondary" onClick={() => folderInput.current?.click()}><FolderPlus size={16}/> Add folder</button><button className="button primary" onClick={() => fileInput.current?.click()}><Upload size={16}/> Add music</button><input ref={fileInput} type="file" accept="audio/*" multiple hidden onChange={addFiles}/><input ref={folderInput} type="file" accept="audio/*" multiple webkitdirectory="" directory="" hidden onChange={addFiles}/></div></div>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon purple"><Music2 size={18}/></div><div><small>TRACKS IN LIBRARY</small><strong>{songs.length}</strong></div><span className="stat-note">+ local uploads</span></div><div className="stat-card"><div className="stat-icon amber"><Folder size={18}/></div><div><small>COLLECTIONS</small><strong>{folders.length - 1}</strong></div><span className="stat-note">Your folders</span></div><div className="stat-card"><div className="stat-icon green"><Headphones size={18}/></div><div><small>DECKS READY</small><strong>02</strong></div><span className="stat-note">Dual deck setup</span></div></div>
-        <div className="section-heading"><div><h2><FolderIcon size={19}/> {activeFolder === "all" ? "Your tracks" : folders.find(f => f.id === activeFolder)?.name}</h2><span>{visibleSongs.length} tracks in this view</span></div><div className="list-tools"><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tracks..."/><kbd>⌘ K</kbd></div><button className="icon-button"><SlidersHorizontal size={17}/></button></div></div>
+        <div className="section-heading"><div><h2><FolderIcon size={19}/> {searchMode === "online" ? "Online YouTube Search" : "Local Music Search"}</h2><span>{searchMode === "online" ? `${onlineResults.length} online results` : `${visibleSongs.length} tracks in this view`}</span></div><div className="list-tools"><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && searchMode === "online") searchOnline(); }} placeholder={searchMode === "online" ? "Search YouTube songs or artists..." : "Search your folders..."}/>{searchMode === "online" && <button className="search-submit" onClick={searchOnline} disabled={onlineSearching}>{onlineSearching ? "..." : "Search"}</button>}</div></div></div>
+        <div className="search-mode-tabs"><button className={searchMode === "local" ? "active" : ""} onClick={() => setSearchMode("local")}><HardDrive size={15}/> Local search <span>{visibleSongs.length}</span></button><button className={searchMode === "online" ? "active" : ""} onClick={() => setSearchMode("online")}><Youtube size={15}/> Online search <span>YouTube</span></button></div>
         <div className="track-table"><div className="table-head"><span>#</span><span>TITLE</span><span>ALBUM</span><span>SOURCE</span><span>TIME</span><span></span></div>
-          {visibleSongs.map((song, i) => <div className={`track-row ${current?.id === song.id ? "selected" : ""}`} key={song.id} draggable onDragStart={e => { e.dataTransfer.setData("text/plain", String(song.id)); e.dataTransfer.effectAllowed = "copy"; }} onDoubleClick={() => loadToDeckA(song)}><span className="track-number">{current?.id === song.id && playing ? <AudioWaveform size={16}/> : String(i + 1).padStart(2,"0")}</span><div className="track-title">{song.thumbnail ? <img className="track-thumb" src={song.thumbnail} alt="" loading="lazy"/> : <div className={`cover ${song.color}`}><Disc3 size={20}/></div>}<div className="track-meta"><b>{song.title}</b><small>{song.artist}</small><div className="load-actions"><button onClick={e => { e.stopPropagation(); loadToDeckA(song); }}>Load A</button><button onClick={e => { e.stopPropagation(); loadToDeckB(song); }}>Load B</button></div></div></div><span className="album">{song.album}</span><span><i className={`source-dot ${song.source === "Local" ? "local" : ""}`}/>{song.source}</span><span className="duration">{song.duration}</span><button className="row-more" title="Move to folder" onClick={() => moveSong(song)}><MoreHorizontal size={18}/></button></div>)}
-          {!visibleSongs.length && <div className="empty-state"><Music2 size={28}/><b>No tracks found</b><span>Try another folder or search term.</span></div>}
+          {(searchMode === "online" ? onlineResults : visibleSongs).map((song, i) => <div className={`track-row ${current?.id === song.id ? "selected" : ""}`} key={song.id} draggable onDragStart={e => { e.dataTransfer.setData("text/plain", String(song.id)); e.dataTransfer.effectAllowed = "copy"; }} onDoubleClick={() => loadToDeckA(song)}><span className="track-number">{current?.id === song.id && playing ? <AudioWaveform size={16}/> : String(i + 1).padStart(2,"0")}</span><div className="track-title">{song.thumbnail ? <img className="track-thumb" src={song.thumbnail} alt="" loading="lazy"/> : <div className={`cover ${song.color}`}><Disc3 size={20}/></div>}<div className="track-meta"><b>{song.title}</b><small>{song.artist}</small><div className="load-actions"><button onClick={e => { e.stopPropagation(); loadToDeckA(song); }}>Load A</button><button onClick={e => { e.stopPropagation(); loadToDeckB(song); }}>Load B</button></div></div></div><span className="album">{song.album}</span><span><i className={`source-dot ${song.source === "Local" ? "local" : ""}`}/>{song.source}</span><span className="duration">{song.duration}</span><button className="row-more" title={searchMode === "online" ? "Open on YouTube" : "Move to folder"} onClick={() => searchMode === "online" ? window.open(song.youtubeUrl, "_blank", "noopener,noreferrer") : moveSong(song)}><MoreHorizontal size={18}/></button></div>)}
+          {searchMode === "local" && !visibleSongs.length && <div className="empty-state"><Music2 size={28}/><b>No tracks found in your library</b><span>Switch to Online search to find it on YouTube.</span></div>}
+          {searchMode === "online" && !onlineSearching && !onlineResults.length && <div className="empty-state"><Youtube size={28}/><b>{onlineSearched ? "No YouTube results found" : "Search YouTube from MixBox DJ"}</b><span>{onlineSearched ? "Try another song or artist." : "If a track isn't in your folders, search for it online here."}</span></div>}
+          {onlineSearching && <div className="empty-state"><Search size={24}/><b>Searching YouTube...</b><span>Finding matching videos for your query.</span></div>}
         </div>
         <div className="hint-line"><Sparkles size={14}/> Tip: Double-click a track to load it into Deck A. Add your own audio files to enable EQ and playback in this preview.</div>
 
