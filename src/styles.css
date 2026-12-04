@@ -127,3 +127,14 @@
 .modal input[type="password"]{width:100%;margin:7px 0 15px;padding:11px 12px;border:1px solid #303d50;border-radius:7px;background:#0c131d;color:#e9eef7;outline:none}
 .modal input[type="password"]:focus{border-color:#927cf0}
 .modal-actions button:disabled{opacity:.55;cursor:wait}
+
+/* Split local-library and online YouTube search */
+.search-mode-tabs{display:flex;align-items:center;gap:8px;margin:12px 0 14px;padding:5px;border:1px solid #283449;border-radius:9px;background:#101827;width:max-content;max-width:100%}
+.search-mode-tabs button{display:flex;align-items:center;gap:7px;padding:9px 13px;border:1px solid transparent;border-radius:6px;background:transparent;color:#8f9bb0;font:500 11px 'DM Sans';cursor:pointer;white-space:nowrap}
+.search-mode-tabs button.active{color:#eeeaff;background:#282343;border-color:#544a83}
+.search-mode-tabs button span{font:8px 'DM Mono';color:#9ba8bc;padding:3px 6px;border-radius:20px;background:#ffffff0c}
+.search-mode-tabs button.active span{color:#d2c8ff;background:#ffffff12}
+.search-submit{border:0;border-radius:5px;padding:6px 10px;background:#715bd2;color:#fff;font-size:10px;font-weight:600;cursor:pointer}
+.search-submit:disabled{opacity:.6;cursor:wait}
+.search-box{min-width:min(360px,45vw)}
+@media(max-width:600px){.search-mode-tabs{width:100%}.search-mode-tabs button{flex:1;justify-content:center;padding:8px 7px}.search-box{min-width:0;width:100%}.section-heading{align-items:flex-start;gap:12px;flex-direction:column}.list-tools{width:100%}}
