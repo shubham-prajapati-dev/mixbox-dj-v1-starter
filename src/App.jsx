@@ -459,7 +459,7 @@ function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, on
       <div className="deck-track-copy"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Drag a track here or load from your library"}</span></div>
       <span className="deck-track-duration">{fmt(duration || 0)}</span>
     </div>
-    {youtubeVideoId && <YoutubeDeckPlayer videoId={youtubeVideoId} apiReady={ytApiReady} playerRef={ytPlayerRef} playerVolume={playerVolume} onTime={onYoutubeTime} onPlayState={onYoutubePlayState}/>}
+    {youtubeVideoId && <YoutubeDeckPlayer key={youtubeVideoId} videoId={youtubeVideoId} apiReady={ytApiReady} playerRef={ytPlayerRef} playerVolume={playerVolume} onTime={onYoutubeTime} onPlayState={onYoutubePlayState}/>}
     <div className="deck-wave-wrap">
       <div className="deck-waveform">{Array.from({length:76},(_,i)=><i key={i} style={{height:`${8 + ((i*19+11)%29)}px`}}/>)}</div>
       <div className="deck-wave-progress" style={{width:`${progress}%`}}/>
