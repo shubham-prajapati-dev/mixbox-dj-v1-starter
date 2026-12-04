@@ -138,3 +138,8 @@
 .search-submit:disabled{opacity:.6;cursor:wait}
 .search-box{min-width:min(360px,45vw)}
 @media(max-width:600px){.search-mode-tabs{width:100%}.search-mode-tabs button{flex:1;justify-content:center;padding:8px 7px}.search-box{min-width:0;width:100%}.section-heading{align-items:flex-start;gap:12px;flex-direction:column}.list-tools{width:100%}}
+
+/* DJ rolling loop controls */
+.deck-loop-button{padding:7px 9px;border:1px solid #39445a;border-radius:6px;background:#151e2c;color:#aab6c9;font:700 9px 'DM Mono';letter-spacing:.06em;cursor:pointer;white-space:nowrap}
+.deck-loop-button.active{border-color:#8b75ed;background:#302653;color:#e4dcff;box-shadow:0 0 0 1px #8b75ed33,0 0 14px #8067e533}
+.deck-loop-button:hover{border-color:#8b75ed;color:#fff}
