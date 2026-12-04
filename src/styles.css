@@ -110,3 +110,8 @@
   .welcome-actions{gap:7px}
   .welcome-actions .button{min-width:calc(50% - 4px)}
 }
+
+.fader-key-hint{font:7px 'DM Mono';letter-spacing:.15px;color:#8390a5;white-space:nowrap;text-align:center}
+.deck-a-fader .fader-key-hint{color:#b5a4ff}
+.deck-b-fader .fader-key-hint{color:#8bcfff}
+.channel-faders .panel-label small{margin-left:auto;color:#718096;font:7px 'DM Mono';letter-spacing:.35px}
