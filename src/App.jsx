@@ -24,6 +24,11 @@ const seedSongs = [
   { id: 6, title: "Soft Focus", artist: "Low Tide", album: "Quiet Motion", duration: "2:58", folder: "instrumental", color: "cyan", source: "Demo" }
 ];
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const parseYouTubePlaylistId = (value) => { try { return new URL(value).searchParams.get("list") || ""; } catch { return ""; } };
+const isoDurationToSeconds = (value) => {
+  const match = value?.match(/PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?/);
+  return match ? Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0) : 0;
+};
 
 function App() {
   const [folders, setFolders] = useState(initialFolders);
@@ -36,6 +41,9 @@ function App() {
   const [showImport, setShowImport] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [playlistUrl, setPlaylistUrl] = useState("");
+  const [youtubeApiKey, setYoutubeApiKey] = useState(() => localStorage.getItem("mixbox-youtube-api-key") || "");
+  const [importingPlaylist, setImportingPlaylist] = useState(false);
+  const [ytApiReady, setYtApiReady] = useState(false);
   const [notice, setNotice] = useState("Your local music workspace is ready.");
   const [deckB, setDeckB] = useState(null);
   const [bass, setBass] = useState(50);
@@ -59,6 +67,8 @@ function App() {
   const gainBRef = useRef(null);
   const fileInput = useRef(null);
   const folderInput = useRef(null);
+  const ytPlayerARef = useRef(null);
+  const ytPlayerBRef = useRef(null);
 
   const visibleSongs = useMemo(() => songs.filter(s =>
     (activeFolder === "all" || s.folder === activeFolder) &&
@@ -66,11 +76,23 @@ function App() {
   ), [songs, activeFolder, query]);
 
   useEffect(() => {
+    if (window.YT?.Player) { setYtApiReady(true); return; }
+    const previousCallback = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { previousCallback?.(); setYtApiReady(true); };
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const script = document.createElement("script");
+      script.src = "https://www.youtube.com/iframe_api";
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  }, []);
+
+  useEffect(() => {
     const audio = audioARef.current;
     setTimeA({ current: 0, duration: 0 });
     if (!audio || !current || !localFiles[current.id]) {
       if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
-      setPlaying(false);
+      if (!current?.youtubeVideoId) setPlaying(false);
       return;
     }
     audio.pause();
@@ -84,7 +106,7 @@ function App() {
     setTimeB({ current: 0, duration: 0 });
     if (!audio || !deckB || !localFiles[deckB.id]) {
       if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
-      setPlayingB(false);
+      if (!deckB?.youtubeVideoId) setPlayingB(false);
       return;
     }
     audio.pause();
@@ -96,6 +118,11 @@ function App() {
   useEffect(() => {
     const audio = audioARef.current;
     if (!audio) return;
+    if (current?.youtubeVideoId) {
+      if (playing) ytPlayerARef.current?.playVideo(); else ytPlayerARef.current?.pauseVideo();
+      audio.pause();
+      return;
+    }
     if (playing && current && localFiles[current.id]) audio.play().catch(() => setPlaying(false));
     else audio.pause();
   }, [playing, current, localFiles]);
@@ -103,6 +130,11 @@ function App() {
   useEffect(() => {
     const audio = audioBRef.current;
     if (!audio) return;
+    if (deckB?.youtubeVideoId) {
+      if (playingB) ytPlayerBRef.current?.playVideo(); else ytPlayerBRef.current?.pauseVideo();
+      audio.pause();
+      return;
+    }
     if (playingB && deckB && localFiles[deckB.id]) audio.play().catch(() => setPlayingB(false));
     else audio.pause();
   }, [playingB, deckB, localFiles]);
@@ -130,6 +162,14 @@ function App() {
     deckAChain.gain.gain.value = Math.cos(position * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100);
     deckBChain.gain.gain.value = Math.sin(position * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100);
   };
+
+  useEffect(() => {
+    const position = cross / 100;
+    const gainA = Math.cos(position * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100);
+    const gainB = Math.sin(position * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100);
+    try { ytPlayerARef.current?.setVolume(Math.round(gainA * 100)); } catch {}
+    try { ytPlayerBRef.current?.setVolume(Math.round(gainB * 100)); } catch {}
+  }, [cross, volume, deckVolumeA, deckVolumeB, current, deckB, ytApiReady]);
 
   useEffect(() => {
     const handleFaderKeys = (event) => {
@@ -219,17 +259,59 @@ function App() {
     setSongs(prev => prev.map(s => s.id === song.id ? { ...s, folder: target.id } : s));
     setNotice(`Moved "${song.title}" to ${target.name}.`);
   };
-  const submitPlaylist = (e) => {
+  const submitPlaylist = async (e) => {
     e.preventDefault();
-    if (!playlistUrl.includes("youtube.com") && !playlistUrl.includes("youtu.be")) {
-      setNotice("Please enter a valid YouTube playlist URL."); return;
-    }
-    setShowImport(false);
-    setNotice("Playlist link saved for integration. Connect a YouTube Data API key in Phase 2 to fetch its tracks.");
-    setPlaylistUrl("");
+    const playlistId = parseYouTubePlaylistId(playlistUrl);
+    const key = youtubeApiKey.trim();
+    if (!playlistId) { setNotice("Paste a valid public YouTube playlist URL with a list= ID."); return; }
+    if (!key) { setNotice("Add a YouTube Data API v3 key to import playlist tracks."); return; }
+    setImportingPlaylist(true);
+    try {
+      localStorage.setItem("mixbox-youtube-api-key", key);
+      const api = "https://www.googleapis.com/youtube/v3";
+      const p = new URLSearchParams({ part: "snippet", id: playlistId, key });
+      const pr = await fetch(`${api}/playlists?${p}`); const pd = await pr.json();
+      if (!pr.ok) throw new Error(pd.error?.message || "Could not access playlist.");
+      const playlist = pd.items?.[0]; if (!playlist) throw new Error("Playlist not found or it is not public.");
+      const playlistTitle = playlist.snippet?.title || "YouTube playlist";
+      let pageToken = ""; const items = [];
+      do {
+        const params = new URLSearchParams({ part: "snippet,contentDetails", playlistId, maxResults: "50", key });
+        if (pageToken) params.set("pageToken", pageToken);
+        const response = await fetch(`${api}/playlistItems?${params}`); const data = await response.json();
+        if (!response.ok) throw new Error(data.error?.message || "Could not fetch playlist tracks.");
+        items.push(...(data.items || [])); pageToken = data.nextPageToken || "";
+      } while (pageToken);
+      const tracks = items.map(item => {
+        const sn = item.snippet || {}; const videoId = sn.resourceId?.videoId;
+        if (!videoId || ["Deleted video","Private video"].includes(sn.title)) return null;
+        return { videoId, title: sn.title || "Untitled video", artist: sn.videoOwnerChannelTitle || sn.channelTitle || "YouTube", thumbnail: sn.thumbnails?.medium?.url || sn.thumbnails?.default?.url || "" };
+      }).filter(Boolean);
+      if (!tracks.length) throw new Error("No available public videos were found.");
+      const details = [];
+      for (let i=0;i<tracks.length;i+=50) {
+        const params = new URLSearchParams({ part:"contentDetails", id:tracks.slice(i,i+50).map(t=>t.videoId).join(","), key });
+        const response = await fetch(`${api}/videos?${params}`); const data = await response.json();
+        if (!response.ok) throw new Error(data.error?.message || "Could not fetch video durations.");
+        details.push(...(data.items || []));
+      }
+      const durations = new Map(details.map(v=>[v.id,isoDurationToSeconds(v.contentDetails?.duration)]));
+      const folderId = `youtube-${playlistId}`;
+      const additions = tracks.map((t,i)=>({
+        id:`yt-${playlistId}-${t.videoId}`, title:t.title, artist:t.artist, album:playlistTitle,
+        duration:fmt(durations.get(t.videoId)||0), durationSeconds:durations.get(t.videoId)||0,
+        folder:folderId, color:["violet","orange","blue","pink","green","cyan"][i%6], source:"YouTube",
+        youtubeVideoId:t.videoId, youtubeUrl:`https://www.youtube.com/watch?v=${t.videoId}&list=${playlistId}`, thumbnail:t.thumbnail
+      }));
+      setFolders(prev=>prev.some(folder=>folder.id===folderId)?prev:[...prev,{id:folderId,name:playlistTitle,icon:Folder}]);
+      setSongs(prev=>[...additions,...prev.filter(song=>!additions.some(item=>item.id===song.id))]);
+      setActiveFolder(folderId); setShowImport(false); setPlaylistUrl("");
+      setNotice(`Imported ${additions.length} tracks into "${playlistTitle}". Load any track into Deck A or B.`);
+    } catch(error) { setNotice(error.message || "Playlist import failed. Check API key and playlist visibility."); }
+    finally { setImportingPlaylist(false); }
   };
   const selectDeckBTrack = (direction) => {
-    const playable = songs.filter(song => Boolean(localFiles[song.id]) && song.id !== current?.id);
+    const playable = songs.filter(song => (Boolean(localFiles[song.id]) || Boolean(song.youtubeVideoId)) && song.id !== current?.id);
     if (!playable.length) {
       setNotice("Add at least two local audio files to use both decks.");
       return;
@@ -247,13 +329,10 @@ function App() {
     setCurrent(song);
     setPlaying(false);
     setTimeA({ current: 0, duration: 0 });
-    setNotice(localFiles[song.id] ? `Loaded ${song.title} into Deck A.` : "This is a demo track. Add a local audio file to play it.");
+    setNotice(localFiles[song.id] || song.youtubeVideoId ? `Loaded ${song.title} into Deck A.` : "This demo track has no playable audio.");
   };
   const loadToDeckB = (song) => {
-    if (!localFiles[song.id]) {
-      setNotice("Only uploaded local audio files can currently play on the decks.");
-      return;
-    }
+    if (!localFiles[song.id] && !song.youtubeVideoId) { setNotice("This demo track has no playable audio."); return; }
     setDeckB(song);
     setPlayingB(false);
     setTimeB({ current: 0, duration: 0 });
@@ -334,7 +413,7 @@ function App() {
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon purple"><Music2 size={18}/></div><div><small>TRACKS IN LIBRARY</small><strong>{songs.length}</strong></div><span className="stat-note">+ local uploads</span></div><div className="stat-card"><div className="stat-icon amber"><Folder size={18}/></div><div><small>COLLECTIONS</small><strong>{folders.length - 1}</strong></div><span className="stat-note">Your folders</span></div><div className="stat-card"><div className="stat-icon green"><Headphones size={18}/></div><div><small>DECKS READY</small><strong>02</strong></div><span className="stat-note">Dual deck setup</span></div></div>
         <div className="section-heading"><div><h2><FolderIcon size={19}/> {activeFolder === "all" ? "Your tracks" : folders.find(f => f.id === activeFolder)?.name}</h2><span>{visibleSongs.length} tracks in this view</span></div><div className="list-tools"><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tracks..."/><kbd>⌘ K</kbd></div><button className="icon-button"><SlidersHorizontal size={17}/></button></div></div>
         <div className="track-table"><div className="table-head"><span>#</span><span>TITLE</span><span>ALBUM</span><span>SOURCE</span><span>TIME</span><span></span></div>
-          {visibleSongs.map((song, i) => <div className={`track-row ${current?.id === song.id ? "selected" : ""}`} key={song.id} draggable onDragStart={e => { e.dataTransfer.setData("text/plain", String(song.id)); e.dataTransfer.effectAllowed = "copy"; }} onDoubleClick={() => loadToDeckA(song)}><span className="track-number">{current?.id === song.id && playing ? <AudioWaveform size={16}/> : String(i + 1).padStart(2,"0")}</span><div className="track-title"><div className={`cover ${song.color}`}><Disc3 size={20}/></div><div className="track-meta"><b>{song.title}</b><small>{song.artist}</small><div className="load-actions"><button onClick={e => { e.stopPropagation(); loadToDeckA(song); }}>Load A</button><button onClick={e => { e.stopPropagation(); loadToDeckB(song); }}>Load B</button></div></div></div><span className="album">{song.album}</span><span><i className={`source-dot ${song.source === "Local" ? "local" : ""}`}/>{song.source}</span><span className="duration">{song.duration}</span><button className="row-more" title="Move to folder" onClick={() => moveSong(song)}><MoreHorizontal size={18}/></button></div>)}
+          {visibleSongs.map((song, i) => <div className={`track-row ${current?.id === song.id ? "selected" : ""}`} key={song.id} draggable onDragStart={e => { e.dataTransfer.setData("text/plain", String(song.id)); e.dataTransfer.effectAllowed = "copy"; }} onDoubleClick={() => loadToDeckA(song)}><span className="track-number">{current?.id === song.id && playing ? <AudioWaveform size={16}/> : String(i + 1).padStart(2,"0")}</span><div className="track-title">{song.thumbnail ? <img className="track-thumb" src={song.thumbnail} alt="" loading="lazy"/> : <div className={`cover ${song.color}`}><Disc3 size={20}/></div>}<div className="track-meta"><b>{song.title}</b><small>{song.artist}</small><div className="load-actions"><button onClick={e => { e.stopPropagation(); loadToDeckA(song); }}>Load A</button><button onClick={e => { e.stopPropagation(); loadToDeckB(song); }}>Load B</button></div></div></div><span className="album">{song.album}</span><span><i className={`source-dot ${song.source === "Local" ? "local" : ""}`}/>{song.source}</span><span className="duration">{song.duration}</span><button className="row-more" title="Move to folder" onClick={() => moveSong(song)}><MoreHorizontal size={18}/></button></div>)}
           {!visibleSongs.length && <div className="empty-state"><Music2 size={28}/><b>No tracks found</b><span>Try another folder or search term.</span></div>}
         </div>
         <div className="hint-line"><Sparkles size={14}/> Tip: Double-click a track to load it into Deck A. Add your own audio files to enable EQ and playback in this preview.</div>
@@ -342,8 +421,8 @@ function App() {
         <section className="mixer-section">
           <div className="mixer-heading"><div><div className="eyebrow"><AudioLines size={13}/> PERFORMANCE MODE</div><h2>DJ Console<span className="period">.</span></h2></div><div className="live-pill"><i/> MIXER STANDBY</div></div>
           <div className="decks">
-            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} bpm={bpmA} onBpmChange={value => { setBpmA(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])}/>
-            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} bpm={bpmB} onBpmChange={value => { setBpmB(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])}/>
+            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} bpm={bpmA} onBpmChange={value => { setBpmA(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if (current?.youtubeVideoId) { if (!ytPlayerARef.current) { setNotice("YouTube player is still loading. Try again shortly."); return; } setPlaying(value => !value); } else if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])} youtubeVideoId={current?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerARef} onYoutubeTime={setTimeA} onYoutubePlayState={setPlaying}/>
+            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} bpm={bpmB} onBpmChange={value => { setBpmB(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])} youtubeVideoId={deckB?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerBRef} onYoutubeTime={setTimeB} onYoutubePlayState={setPlayingB}/>
           </div>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
@@ -357,12 +436,12 @@ function App() {
     <footer className="player-bar"><div className="now-playing"><div className={`cover mini ${current?.color || "purple"}`}><Disc3 size={18}/></div><div><b>{current?.title || "Select a track"}</b><small>{current?.artist || "Your next mix starts here"}</small></div></div><div className="player-controls"><div className="transport"><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }}><SkipBack size={17}/></button><button className="play-main" onClick={() => { if (current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Choose a local audio track to play."); }}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }}><SkipForward size={17}/></button></div><div className="progress-wrap"><span>--:--</span><div className="progress"><i/></div><span>{current?.duration || "--:--"}</span></div></div><div className="player-right"><Volume2 size={17}/><div className="volume-line"><i/></div><button className="icon-button"><ListMusic size={17}/></button></div></footer>
     <audio ref={audioARef} onTimeUpdate={e => setTimeA({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onLoadedMetadata={e => setTimeA({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
     <audio ref={audioBRef} onTimeUpdate={e => setTimeB({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onLoadedMetadata={e => setTimeB({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onEnded={() => setPlayingB(false)} onPlay={() => setPlayingB(true)} onPause={() => setPlayingB(false)} />
-    {showImport && <div className="modal-backdrop" onClick={() => setShowImport(false)}><form className="modal" onSubmit={submitPlaylist} onClick={e => e.stopPropagation()}><div className="modal-top"><div><div className="eyebrow"><Youtube size={13}/> PLAYLIST IMPORT</div><h2>Import from YouTube</h2></div><button type="button" className="icon-button" onClick={() => setShowImport(false)}><X size={18}/></button></div><p>Paste a public YouTube playlist URL. Playlist fetching will be enabled after we connect your YouTube Data API key.</p><label>PLAYLIST URL</label><input autoFocus value={playlistUrl} onChange={e => setPlaylistUrl(e.target.value)} placeholder="https://www.youtube.com/playlist?list=..."/><div className="modal-note"><Youtube size={16}/> This preview saves the link as an integration placeholder. It does not extract or download YouTube audio.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowImport(false)}>Cancel</button><button className="button primary" type="submit">Save playlist link</button></div></form></div>}
+    {showImport && <div className="modal-backdrop" onClick={() => setShowImport(false)}><form className="modal" onSubmit={submitPlaylist} onClick={e => e.stopPropagation()}><div className="modal-top"><div><div className="eyebrow"><Youtube size={13}/> PLAYLIST IMPORT</div><h2>Import from YouTube</h2></div><button type="button" className="icon-button" onClick={() => setShowImport(false)}><X size={18}/></button></div><p>Import every available video from a public playlist into a new folder. Playback uses YouTube's official embedded player.</p><label>YOUTUBE DATA API V3 KEY</label><input value={youtubeApiKey} onChange={e => setYoutubeApiKey(e.target.value)} placeholder="Paste your API key" type="password" autoComplete="off"/><label>PUBLIC PLAYLIST URL</label><input autoFocus value={playlistUrl} onChange={e => setPlaylistUrl(e.target.value)} placeholder="https://www.youtube.com/playlist?list=..."/><div className="modal-note"><Youtube size={16}/> Your key is saved in this browser only. Restrict it to your site referrer and enable YouTube Data API v3. Videos are streamed by YouTube, not downloaded.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowImport(false)}>Cancel</button><button className="button primary" type="submit" disabled={importingPlaylist}>{importingPlaylist ? "Importing..." : "Import playlist"}</button></div></form></div>}
     {notice && <div className="toast" onClick={() => setNotice("")}>{notice}<X size={14}/></div>}
   </div>;
 }
 
-function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, onDrop, onPlay, onBack, onNext, isLocal }) {
+function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, onDrop, onPlay, onBack, onNext, isLocal, youtubeVideoId, ytApiReady, ytPlayerRef, onYoutubeTime, onYoutubePlayState }) {
   const duration = time?.duration || 0;
   const currentTime = time?.current || 0;
   const progress = duration ? (currentTime / duration) * 100 : 0;
@@ -375,15 +454,16 @@ function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, on
       <div className="deck-track-copy"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Drag a track here or load from your library"}</span></div>
       <span className="deck-track-duration">{fmt(duration || 0)}</span>
     </div>
+    {youtubeVideoId && <YoutubeDeckPlayer videoId={youtubeVideoId} apiReady={ytApiReady} playerRef={ytPlayerRef} onTime={onYoutubeTime} onPlayState={onYoutubePlayState}/>}
     <div className="deck-wave-wrap">
       <div className="deck-waveform">{Array.from({length:76},(_,i)=><i key={i} style={{height:`${8 + ((i*19+11)%29)}px`}}/>)}</div>
       <div className="deck-wave-progress" style={{width:`${progress}%`}}/>
     </div>
     <div className="deck-performance">
-      <div className="deck-jog" aria-label={`${label} virtual turntable`}>
+      {!youtubeVideoId && <div className="deck-jog" aria-label={`${label} virtual turntable`}>
         <div className="jog-vinyl">{Array.from({length:5},(_,i)=><i key={i}/>)}<div className={`jog-label ${song?.color || accent}`}><Disc3 size={26}/></div></div>
         <div className="jog-arm"><i/></div>
-      </div>
+      </div>}
       <div className="deck-track-controls">
         <div className="deck-time"><b>{fmt(currentTime)}</b><span>/ {fmt(duration)}</span></div>
         <input className="deck-scrub" aria-label={`${label} seek position`} type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!isLocal || !duration} onChange={e => onSeek(e.target.value)}/>
@@ -397,6 +477,26 @@ function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, on
     </div>
   </div>;
 }
+function YoutubeDeckPlayer({ videoId, apiReady, playerRef, onTime, onPlayState }) {
+  const hostRef = useRef(null);
+  useEffect(() => {
+    if (!apiReady || !window.YT?.Player || !hostRef.current || !videoId) return;
+    const player = new window.YT.Player(hostRef.current, {
+      width:"100%", height:"200", videoId,
+      playerVars:{playsinline:1, rel:0, controls:1, origin:window.location.origin},
+      events:{
+        onReady:event=>{playerRef.current=event.target;onTime({current:0,duration:event.target.getDuration()||0});},
+        onStateChange:event=>{onPlayState(event.data===window.YT.PlayerState.PLAYING);onTime({current:event.target.getCurrentTime()||0,duration:event.target.getDuration()||0});},
+        onError:()=>onPlayState(false)
+      }
+    });
+    playerRef.current=player;
+    const timer=window.setInterval(()=>{if(playerRef.current!==player)return;try{onTime({current:player.getCurrentTime()||0,duration:player.getDuration()||0});}catch{}},500);
+    return ()=>{window.clearInterval(timer);try{player.destroy();}catch{}if(playerRef.current===player)playerRef.current=null;};
+  },[videoId,apiReady]);
+  return <div className="youtube-deck-player"><div className="youtube-player-label"><Youtube size={13}/> YOUTUBE ONLINE PLAYER</div><div ref={hostRef} className="youtube-player-host"/></div>;
+}
+
 function Knob({ label, value, set }) {
   const angle = -135 + value * 2.7;
   return <div className="knob-wrap"><div className="knob" style={{"--angle":`${angle}deg`}} onDoubleClick={() => set(50)}><div className="knob-dot"/></div><b>{label}</b><small>{value}</small><input aria-label={`${label} EQ`} type="range" min="0" max="100" value={value} onChange={e => set(+e.target.value)}/></div>;
