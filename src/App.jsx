@@ -224,6 +224,7 @@ function App() {
   }, [bass, mid, treble, volume, cross, deckVolumeA, deckVolumeB]);
 
   const chooseSong = (song) => {
+    setLoopA({ enabled: false, seconds: 0, start: null, end: null });
     setCurrent(song);
     setPlaying(Boolean(localFiles[song.id]));
     setNotice(localFiles[song.id] ? `Loaded ${song.title} into Deck A.` : "Demo track selected. Add an audio file to enable playback.");
@@ -370,12 +371,14 @@ function App() {
   };
 
   const loadToDeckA = (song) => {
+    setLoopA({ enabled: false, seconds: 0, start: null, end: null });
     setCurrent(song);
     setPlaying(false);
     setTimeA({ current: 0, duration: 0 });
     setNotice(localFiles[song.id] || song.youtubeVideoId ? `Loaded ${song.title} into Deck A.` : "This demo track has no playable audio.");
   };
   const loadToDeckB = (song) => {
+    setLoopB({ enabled: false, seconds: 0, start: null, end: null });
     if (!localFiles[song.id] && !song.youtubeVideoId) { setNotice("This demo track has no playable audio."); return; }
     setDeckB(song);
     setPlayingB(false);
