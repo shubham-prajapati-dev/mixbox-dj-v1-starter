@@ -26,7 +26,7 @@ const seedSongs = [
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const parseYouTubePlaylistId = (value) => { try { return new URL(value).searchParams.get("list") || ""; } catch { return ""; } };
 const isoDurationToSeconds = (value) => {
-  const match = value?.match(/PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?/);
+  const match = value?.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
   return match ? Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0) : 0;
 };
 
@@ -381,8 +381,13 @@ function App() {
       selectDeckBTrack(1);
       return;
     }
+    if (deckB.youtubeVideoId) {
+      if (!ytPlayerBRef.current) { setNotice("YouTube player is still loading. Try again shortly."); return; }
+      setPlayingB(value => !value);
+      return;
+    }
     if (!localFiles[deckB.id]) {
-      setNotice("Deck B needs a local audio file. Use the previous/next buttons to choose an uploaded track.");
+      setNotice("Deck B needs a local audio file or an imported YouTube track.");
       return;
     }
     setupAudio();
@@ -448,7 +453,7 @@ function Deck({ label, accent, song, playing, time, bpm, onBpmChange, onSeek, on
   return <div className={`deck-card ${accent} ${playing ? "is-playing" : ""}`} onDragOver={e => e.preventDefault()} onDrop={onDrop}>
     <div className="deck-top">
       <span className="deck-name">{label}</span>
-      <span className="deck-source"><i/> {isLocal ? "LOCAL AUDIO" : "TRACK PREVIEW"}</span>
+      <span className="deck-source"><i/> {isLocal ? "LOCAL AUDIO" : youtubeVideoId ? "YOUTUBE ONLINE" : "TRACK PREVIEW"}</span>
     </div>
     <div className="deck-trackline">
       <div className="deck-track-copy"><b>{song?.title || "No track loaded"}</b><span>{song?.artist || "Drag a track here or load from your library"}</span></div>
