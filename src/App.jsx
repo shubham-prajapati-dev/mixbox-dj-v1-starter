@@ -132,6 +132,28 @@ function App() {
   };
 
   useEffect(() => {
+    const handleFaderKeys = (event) => {
+      const target = event.target;
+      const tag = target?.tagName?.toLowerCase();
+      const isEditable = target?.isContentEditable || tag === "input" && !target.hasAttribute("data-channel-fader") || tag === "textarea" || tag === "select";
+      if (isEditable || event.altKey || event.ctrlKey || event.metaKey) return;
+      const step = event.shiftKey ? 10 : 2;
+      const keyActions = {
+        ArrowLeft: () => setDeckVolumeA(value => Math.min(100, value + step)),
+        ArrowRight: () => setDeckVolumeA(value => Math.max(0, value - step)),
+        ArrowUp: () => setDeckVolumeB(value => Math.min(100, value + step)),
+        ArrowDown: () => setDeckVolumeB(value => Math.max(0, value - step))
+      };
+      const action = keyActions[event.key];
+      if (!action) return;
+      event.preventDefault();
+      action();
+    };
+    window.addEventListener("keydown", handleFaderKeys);
+    return () => window.removeEventListener("keydown", handleFaderKeys);
+  }, []);
+
+  useEffect(() => {
     const a = filters.current.A;
     const b = filters.current.B;
     if (!a || !b) return;
@@ -325,7 +347,7 @@ function App() {
           </div>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
-            <div className="channel-faders"><div className="panel-label">CHANNEL FADERS</div><div className="channel-fader-pair"><label className="channel-fader deck-a-fader"><span>A</span><input aria-label="Deck A channel volume" type="range" min="0" max="100" value={deckVolumeA} onChange={e => setDeckVolumeA(+e.target.value)}/><b>{deckVolumeA}</b></label><label className="channel-fader deck-b-fader"><span>B</span><input aria-label="Deck B channel volume" type="range" min="0" max="100" value={deckVolumeB} onChange={e => setDeckVolumeB(+e.target.value)}/><b>{deckVolumeB}</b></label></div></div>
+            <div className="channel-faders"><div className="panel-label">CHANNEL FADERS <small>KEYBOARD CONTROL</small></div><div className="channel-fader-pair"><label className="channel-fader deck-a-fader"><span>A · DECK 1</span><input data-channel-fader="A" aria-label="Deck A channel volume. Left arrow increases, right arrow decreases." type="range" min="0" max="100" value={deckVolumeA} onChange={e => setDeckVolumeA(+e.target.value)}/><b>{deckVolumeA}</b><small className="fader-key-hint">← UP · DOWN →</small></label><label className="channel-fader deck-b-fader"><span>B · DECK 2</span><input data-channel-fader="B" aria-label="Deck B channel volume. Up arrow increases, down arrow decreases." type="range" min="0" max="100" value={deckVolumeB} onChange={e => setDeckVolumeB(+e.target.value)}/><b>{deckVolumeB}</b><small className="fader-key-hint">↑ UP · DOWN ↓</small></label></div></div>
             <div className="cross-area"><div className="panel-label">CROSSFADER</div><div className="cross-labels"><span>A</span><span>B</span></div><input className="cross-slider" type="range" min="0" max="100" value={cross} onChange={e => setCross(+e.target.value)}/><div className="cross-value">{cross < 45 ? "DECK A" : cross > 55 ? "DECK B" : "CENTER"} · {cross}%</div><div className="bpm-sync-actions"><button className="sync-button" onClick={syncBpm}>↔ {bpmSynced ? "BPM SYNCED" : "SYNC BPM (A → B)"}</button>{bpmSynced && <button className="sync-reset" onClick={resetBpmSync}>Reset</button>}</div><small className="sync-hint">Deck A is the tempo master</small></div>
             <div className="fx-area"><div className="panel-label">QUICK FX</div><button className="fx-button" onClick={() => setNotice("Echo effect is planned for the next audio-engine milestone.")}>ECHO</button><button className="fx-button" onClick={() => setNotice("Filter effect is planned for the next audio-engine milestone.")}>FILTER</button><button className="fx-button" onClick={() => setNotice("Loop controls are coming in the next milestone.")}>LOOP</button></div>
           </div>
