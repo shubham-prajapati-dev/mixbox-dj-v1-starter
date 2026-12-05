@@ -239,7 +239,11 @@ function App() {
     setLoopA({ enabled: false, seconds: 0, start: null, end: null });
     setCurrent(song);
     setPlaying(Boolean(localFiles[song.id]));
-    setNotice(localFiles[song.id] ? `Loaded ${song.title} into Deck A.` : "Demo track selected. Add an audio file to enable playback.");
+    if (song?.source === "Cloud" && !localFiles[song.id]) {
+      prepareCloudTrack(song).then(() => setNotice("Loaded " + song.title + " into Deck A. Press Play to start.")).catch(error => setNotice(error.message || "Could not prepare cloud audio."));
+    } else {
+      setNotice(localFiles[song.id] || song.youtubeVideoId ? "Loaded " + song.title + " into Deck A." : "Demo track selected. Add an audio file to enable playback.");
+    }
   };
   const addFiles = (event) => {
     const selected = [...(event.target.files || [])];
@@ -370,7 +374,7 @@ function App() {
   const selectDeckBTrack = (direction) => {
     const playable = songs.filter(song => (Boolean(localFiles[song.id]) || Boolean(song.youtubeVideoId) || song.source === "Cloud") && song.id !== current?.id);
     if (!playable.length) {
-      setNotice("Add at least two local audio files to use both decks.");
+      setNotice("Add at least two playable local, cloud or YouTube tracks to use both decks.");
       return;
     }
     const index = playable.findIndex(song => song.id === deckB?.id);
