@@ -143,3 +143,14 @@
 .deck-loop-button{padding:7px 9px;border:1px solid #39445a;border-radius:6px;background:#151e2c;color:#aab6c9;font:700 9px 'DM Mono';letter-spacing:.06em;cursor:pointer;white-space:nowrap}
 .deck-loop-button.active{border-color:#8b75ed;background:#302653;color:#e4dcff;box-shadow:0 0 0 1px #8b75ed33,0 0 14px #8067e533}
 .deck-loop-button:hover{border-color:#8b75ed;color:#fff}
+
+/* Multi-provider cloud library */
+.cloud-storage-button{display:block;width:calc(100% - 4px);text-align:left;color:inherit;cursor:pointer;font:inherit}
+.cloud-storage-button:hover{border-color:#6554a7;background:#182233}
+.cloud-storage-button .storage-title span{color:#9f8af4}
+.cloud-modal{max-height:min(88vh,760px);overflow:auto}
+.cloud-modal select{width:100%;margin:7px 0 15px;padding:11px 12px;border:1px solid #303d50;border-radius:7px;background:#0c131d;color:#e9eef7;outline:none}
+.cloud-modal select:focus{border-color:#927cf0}
+.cloud-modal .modal-note{align-items:flex-start;line-height:1.55}
+.cloud-modal .modal-note svg{flex:0 0 auto;margin-top:2px}
+@media(max-width:700px){.cloud-modal{width:min(100% - 24px,520px);padding:20px}.welcome-actions{flex-wrap:wrap}.cloud-storage-button{margin-left:2px}}
