@@ -188,6 +188,11 @@ function App() {
       const isEditable = target?.isContentEditable || tag === "input" && !target.hasAttribute("data-channel-fader") || tag === "textarea" || tag === "select";
       if (isEditable || event.altKey || event.ctrlKey || event.metaKey) return;
       const step = event.shiftKey ? 10 : 2;
+      if (event.key.toLowerCase() === "k" || event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        setCross(value => Math.max(0, Math.min(100, value + (event.key.toLowerCase() === "k" ? -12.5 : 12.5))));
+        return;
+      }
       const keyActions = {
         ArrowLeft: () => setDeckVolumeA(value => Math.min(100, value + step)),
         ArrowRight: () => setDeckVolumeA(value => Math.max(0, value - step)),
@@ -413,12 +418,21 @@ function App() {
   };
 
   const setLoopLength = (deck, seconds) => {
+    if (seconds === 0) {
+      (deck === "A" ? setLoopA : setLoopB)({ enabled: false, seconds: 0, start: null, end: null });
+      setNotice("Deck " + deck + ": Loop cleared. Normal playback resumed.");
+      return;
+    }
     const time = deck === "A" ? timeA : timeB;
     const duration = time.duration || 0;
-    const end = time.current > 0 ? time.current : Math.min(seconds, duration || seconds);
+    const end = Math.min(time.current, duration || time.current);
     const start = Math.max(0, end - seconds);
+    if (end <= start) {
+      setNotice("Deck " + deck + ": Let the track play for at least " + seconds + " seconds, then press " + seconds + ".");
+      return;
+    }
     (deck === "A" ? setLoopA : setLoopB)({ enabled: true, seconds, start, end });
-    setNotice(seconds ? "Deck " + deck + ": Repeating " + seconds + " seconds from " + fmt(start) + " to " + fmt(end) + "." : "Deck " + deck + ": Loop cleared.");
+    setNotice("Deck " + deck + ": Repeating the last " + seconds + " seconds (" + fmt(start) + "–" + fmt(end) + ").");
   };
 
   useEffect(() => {
