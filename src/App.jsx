@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { detectCloudProvider, importPublicCloudFolder, resolveCloudAudio } from "./cloudLibrary";
 import {
   AudioLines, Disc3, Folder, FolderPlus, Headphones, Home, Library, ListMusic,
   MoreHorizontal, Music2, Pause, Play, Plus, Search, Settings, SkipBack,
@@ -43,6 +44,11 @@ function App() {
   const [playing, setPlaying] = useState(false);
   const [playingB, setPlayingB] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [showCloudImport, setShowCloudImport] = useState(false);
+  const [cloudUrl, setCloudUrl] = useState("");
+  const [cloudProvider, setCloudProvider] = useState("auto");
+  const [cloudCredential, setCloudCredential] = useState("");
+  const [cloudImporting, setCloudImporting] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [playlistUrl, setPlaylistUrl] = useState("");
   const [youtubeApiKey, setYoutubeApiKey] = useState(() => localStorage.getItem("mixbox-youtube-api-key") || "");
@@ -375,21 +381,71 @@ function App() {
     setNotice(`Loaded ${playable[nextIndex].title} into Deck B.`);
   };
 
-  const loadToDeckA = (song) => {
+  const prepareCloudTrack = async (song) => {
+    if (localFiles[song.id]) return localFiles[song.id];
+    if (song.source !== "Cloud") return "";
+    setNotice("Preparing " + song.title + " from " + song.cloudProvider + "...");
+    const url = await resolveCloudAudio(song);
+    setLocalFiles(prev => ({ ...prev, [song.id]: url }));
+    return url;
+  };
+  const loadToDeckA = async (song) => {
     setLoopA({ enabled: false, seconds: 0, start: null, end: null });
     setCurrent(song);
     setPlaying(false);
     setTimeA({ current: 0, duration: 0 });
+    if (song.source === "Cloud" && !localFiles[song.id]) {
+      try { await prepareCloudTrack(song); setNotice("Loaded " + song.title + " into Deck A. Press Play to start."); }
+      catch (error) { setNotice(error.message || "Could not prepare cloud audio."); }
+      return;
+    }
     setNotice(localFiles[song.id] || song.youtubeVideoId ? `Loaded ${song.title} into Deck A.` : "This demo track has no playable audio.");
   };
-  const loadToDeckB = (song) => {
+  const loadToDeckB = async (song) => {
     setLoopB({ enabled: false, seconds: 0, start: null, end: null });
-    if (!localFiles[song.id] && !song.youtubeVideoId) { setNotice("This demo track has no playable audio."); return; }
+    if (!localFiles[song.id] && !song.youtubeVideoId && song.source !== "Cloud") { setNotice("This demo track has no playable audio."); return; }
     setDeckB(song);
     setPlayingB(false);
     setTimeB({ current: 0, duration: 0 });
+    if (song.source === "Cloud" && !localFiles[song.id]) {
+      try { await prepareCloudTrack(song); setNotice("Loaded " + song.title + " into Deck B. Press Play to start."); }
+      catch (error) { setNotice(error.message || "Could not prepare cloud audio."); }
+      return;
+    }
     setNotice(`Loaded ${song.title} into Deck B.`);
   };
+  const importCloudFolder = async (event) => {
+    event.preventDefault();
+    const link = cloudUrl.trim();
+    if (!link) { setNotice("Paste a public cloud folder link."); return; }
+    const detected = detectCloudProvider(link);
+    if (!detected) { setNotice("Use a Google Drive, Dropbox, or OneDrive shared folder link."); return; }
+    if (cloudProvider !== "auto" && cloudProvider !== detected) { setNotice("The selected provider does not match the pasted link."); return; }
+    setCloudImporting(true);
+    try {
+      const { provider, tracks } = await importPublicCloudFolder(link, cloudCredential);
+      if (!tracks.length) throw new Error("No supported audio files were found in this shared folder.");
+      const folderId = "cloud-" + provider + "-" + Date.now();
+      const providerNames = { "google-drive": "Google Drive", dropbox: "Dropbox", onedrive: "OneDrive" };
+      const folderName = (tracks[0].album && tracks[0].album !== "Cloud folder" ? tracks[0].album.split("/")[0] : providerNames[provider]) + " · Cloud";
+      const additions = tracks.map((track, index) => ({
+        ...track,
+        folder: folderId,
+        color: ["violet", "blue", "green", "orange", "pink", "cyan"][index % 6]
+      }));
+      setFolders(prev => [...prev, { id: folderId, name: folderName, icon: Folder }]);
+      setSongs(prev => [...additions, ...prev]);
+      setActiveFolder(folderId);
+      setShowCloudImport(false);
+      setCloudUrl("");
+      setCloudCredential("");
+      setCloudProvider("auto");
+      setNotice("Imported " + additions.length + " audio tracks from " + providerNames[provider] + " into " + folderName + ".");
+    } catch (error) {
+      setNotice(error.message || "Cloud folder import failed. Check the public link and provider access.");
+    } finally { setCloudImporting(false); }
+  };
+
   const handleDeckDrop = (deck, event) => {
     event.preventDefault();
     const id = Number(event.dataTransfer.getData("text/plain"));
@@ -508,7 +564,7 @@ function App() {
       <div className="folder-list">{folders.map(f => <button key={f.id} className={`nav-link ${activeFolder === f.id ? "active" : ""}`} onClick={() => setActiveFolder(f.id)}><f.icon size={17}/><span>{f.name}</span>{f.id === "all" && <em>{songs.length}</em>}</button>)}</div>
       <button className="new-folder" onClick={createFolder}><FolderPlus size={16}/> New folder</button>
       <div className="sidebar-bottom">
-        <div className="storage-card"><div className="storage-title"><Cloud size={15}/> Cloud library <span>SOON</span></div><div className="storage-bar"><i/></div><small>Local preview · cloud sync planned</small></div>
+        <button className="storage-card cloud-storage-button" onClick={() => setShowCloudImport(true)}><div className="storage-title"><Cloud size={15}/> Cloud library <span>CONNECT</span></div><div className="storage-bar"><i/></div><small>Import shared folders from Drive, Dropbox or OneDrive</small></button>
         <button className="nav-link"><Settings size={17}/> Settings</button>
         <div className="profile"><div className="avatar">M</div><div><b>My MixBox</b><small>Personal workspace</small></div><MoreHorizontal size={18}/></div>
       </div>
@@ -518,7 +574,7 @@ function App() {
     <main className="main">
       <header className="topbar"><div className="crumb">Workspace <span>/</span> <b>{activeFolder === "all" ? "Overview" : folders.find(f => f.id === activeFolder)?.name}</b></div><div className="top-actions"><div className="status"><i/> AUDIO ENGINE READY</div><button className="icon-button"><Settings size={17}/></button><div className="avatar small">M</div></div></header>
       <section className="content">
-        <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> YOUR SOUND. YOUR SPACE.</div><h1>Music Library<span className="period">.</span></h1><p>Organize your sound and take control of the mix.</p></div><div className="welcome-actions"><button className="button secondary" onClick={() => setShowImport(true)}><Youtube size={16}/> Import YouTube</button><button className="button secondary" onClick={() => folderInput.current?.click()}><FolderPlus size={16}/> Add folder</button><button className="button primary" onClick={() => fileInput.current?.click()}><Upload size={16}/> Add music</button><input ref={fileInput} type="file" accept="audio/*" multiple hidden onChange={addFiles}/><input ref={folderInput} type="file" accept="audio/*" multiple webkitdirectory="" directory="" hidden onChange={addFiles}/></div></div>
+        <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> YOUR SOUND. YOUR SPACE.</div><h1>Music Library<span className="period">.</span></h1><p>Organize your sound and take control of the mix.</p></div><div className="welcome-actions"><button className="button secondary" onClick={() => setShowCloudImport(true)}><Cloud size={16}/> Cloud Library</button><button className="button secondary" onClick={() => setShowImport(true)}><Youtube size={16}/> Import YouTube</button><button className="button secondary" onClick={() => folderInput.current?.click()}><FolderPlus size={16}/> Add folder</button><button className="button primary" onClick={() => fileInput.current?.click()}><Upload size={16}/> Add music</button><input ref={fileInput} type="file" accept="audio/*" multiple hidden onChange={addFiles}/><input ref={folderInput} type="file" accept="audio/*" multiple webkitdirectory="" directory="" hidden onChange={addFiles}/></div></div>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon purple"><Music2 size={18}/></div><div><small>TRACKS IN LIBRARY</small><strong>{songs.length}</strong></div><span className="stat-note">+ local uploads</span></div><div className="stat-card"><div className="stat-icon amber"><Folder size={18}/></div><div><small>COLLECTIONS</small><strong>{folders.length - 1}</strong></div><span className="stat-note">Your folders</span></div><div className="stat-card"><div className="stat-icon green"><Headphones size={18}/></div><div><small>DECKS READY</small><strong>02</strong></div><span className="stat-note">Dual deck setup</span></div></div>
         <div className="section-heading"><div><h2><FolderIcon size={19}/> {searchMode === "online" ? "Online YouTube Search" : "Local Music Search"}</h2><span>{searchMode === "online" ? `${onlineResults.length} online results` : `${visibleSongs.length} tracks in this view`}</span></div><div className="list-tools"><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && searchMode === "online") searchOnline(); }} placeholder={searchMode === "online" ? "Search YouTube songs or artists..." : "Search your folders..."}/>{searchMode === "online" && <button className="search-submit" onClick={searchOnline} disabled={onlineSearching}>{onlineSearching ? "..." : "Search"}</button>}</div></div></div>
         <div className="search-mode-tabs"><button className={searchMode === "local" ? "active" : ""} onClick={() => { setSearchMode("local"); setQuery(""); setOnlineResults([]); setOnlineSearched(false); }}><HardDrive size={15}/> Local search <span>{visibleSongs.length}</span></button><button className={searchMode === "online" ? "active" : ""} onClick={() => { setSearchMode("online"); setQuery(""); setOnlineResults([]); setOnlineSearched(false); }}><Youtube size={15}/> Online search <span>YouTube</span></button></div>
@@ -548,7 +604,8 @@ function App() {
     <footer className="player-bar"><div className="now-playing"><div className={`cover mini ${current?.color || "purple"}`}><Disc3 size={18}/></div><div><b>{current?.title || "Select a track"}</b><small>{current?.artist || "Your next mix starts here"}</small></div></div><div className="player-controls"><div className="transport"><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }}><SkipBack size={17}/></button><button className="play-main" onClick={() => { if (current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Choose a local audio track to play."); }}>{playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}</button><button onClick={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }}><SkipForward size={17}/></button></div><div className="progress-wrap"><span>--:--</span><div className="progress"><i/></div><span>{current?.duration || "--:--"}</span></div></div><div className="player-right"><Volume2 size={17}/><div className="volume-line"><i/></div><button className="icon-button"><ListMusic size={17}/></button></div></footer>
     <audio ref={audioARef} onTimeUpdate={e => setTimeA({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onLoadedMetadata={e => setTimeA({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onEnded={() => setPlaying(false)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
     <audio ref={audioBRef} onTimeUpdate={e => setTimeB({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onLoadedMetadata={e => setTimeB({ current: e.currentTarget.currentTime || 0, duration: Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0 })} onEnded={() => setPlayingB(false)} onPlay={() => setPlayingB(true)} onPause={() => setPlayingB(false)} />
-    {showImport && <div className="modal-backdrop" onClick={() => setShowImport(false)}><form className="modal" onSubmit={submitPlaylist} onClick={e => e.stopPropagation()}><div className="modal-top"><div><div className="eyebrow"><Youtube size={13}/> PLAYLIST IMPORT</div><h2>Import from YouTube</h2></div><button type="button" className="icon-button" onClick={() => setShowImport(false)}><X size={18}/></button></div><p>Import every available video from a public playlist into a new folder. Playback uses YouTube's official embedded player.</p><label>YOUTUBE DATA API V3 KEY</label><input value={youtubeApiKey} onChange={e => setYoutubeApiKey(e.target.value)} placeholder="Paste your API key" type="password" autoComplete="off"/><label>PUBLIC PLAYLIST URL</label><input autoFocus value={playlistUrl} onChange={e => setPlaylistUrl(e.target.value)} placeholder="https://www.youtube.com/playlist?list=..."/><div className="modal-note"><Youtube size={16}/> Your key is saved in this browser only. Restrict it to your site referrer and enable YouTube Data API v3. Videos are streamed by YouTube, not downloaded.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowImport(false)}>Cancel</button><button className="button primary" type="submit" disabled={importingPlaylist}>{importingPlaylist ? "Importing..." : "Import playlist"}</button></div></form></div>}
+    {showCloudImport && <div className="modal-backdrop" onClick={() => !cloudImporting && setShowCloudImport(false)}><form className="modal cloud-modal" onSubmit={importCloudFolder} onClick={e => e.stopPropagation()}><div className="modal-top"><div><div className="eyebrow"><Cloud size={13}/> CLOUD LIBRARY</div><h2>Connect a public folder</h2></div><button type="button" className="icon-button" onClick={() => setShowCloudImport(false)}><X size={18}/></button></div><p>Paste a public shared folder link. MixBox will scan supported audio files and add them to a new library folder.</p><label>CLOUD PROVIDER</label><select value={cloudProvider} onChange={e => setCloudProvider(e.target.value)}><option value="auto">Auto-detect from link</option><option value="google-drive">Google Drive</option><option value="dropbox">Dropbox</option><option value="onedrive">OneDrive</option></select><label>PUBLIC FOLDER LINK</label><input autoFocus type="url" value={cloudUrl} onChange={e => { setCloudUrl(e.target.value); if (cloudProvider === "auto") detectCloudProvider(e.target.value); }} placeholder="Paste Google Drive, Dropbox or OneDrive folder URL"/><label>{cloudProvider === "google-drive" ? "GOOGLE DRIVE API KEY" : cloudProvider === "dropbox" ? "DROPBOX ACCESS TOKEN" : cloudProvider === "onedrive" ? "MICROSOFT GRAPH ACCESS TOKEN" : "PROVIDER API KEY / ACCESS TOKEN"}</label><input type="password" autoComplete="off" value={cloudCredential} onChange={e => setCloudCredential(e.target.value)} placeholder="Used for this import only; not saved"/><div className="modal-note"><Cloud size={16}/> Folder must be shared for link access. Drive requires an API key with Drive API enabled; Dropbox requires files.metadata.read and sharing.read; OneDrive requires a Microsoft Graph token with Files.Read. Credentials are used in this browser session and are not saved by MixBox.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowCloudImport(false)} disabled={cloudImporting}>Cancel</button><button className="button primary" type="submit" disabled={cloudImporting}>{cloudImporting ? "Scanning folder..." : "Import music folder"}</button></div></form></div>}
+      {showImport && <div className="modal-backdrop" onClick={() => setShowImport(false)}><form className="modal" onSubmit={submitPlaylist} onClick={e => e.stopPropagation()}><div className="modal-top"><div><div className="eyebrow"><Youtube size={13}/> PLAYLIST IMPORT</div><h2>Import from YouTube</h2></div><button type="button" className="icon-button" onClick={() => setShowImport(false)}><X size={18}/></button></div><p>Import every available video from a public playlist into a new folder. Playback uses YouTube's official embedded player.</p><label>YOUTUBE DATA API V3 KEY</label><input value={youtubeApiKey} onChange={e => setYoutubeApiKey(e.target.value)} placeholder="Paste your API key" type="password" autoComplete="off"/><label>PUBLIC PLAYLIST URL</label><input autoFocus value={playlistUrl} onChange={e => setPlaylistUrl(e.target.value)} placeholder="https://www.youtube.com/playlist?list=..."/><div className="modal-note"><Youtube size={16}/> Your key is saved in this browser only. Restrict it to your site referrer and enable YouTube Data API v3. Videos are streamed by YouTube, not downloaded.</div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowImport(false)}>Cancel</button><button className="button primary" type="submit" disabled={importingPlaylist}>{importingPlaylist ? "Importing..." : "Import playlist"}</button></div></form></div>}
     {notice && <div className="toast" onClick={() => setNotice("")}>{notice}<X size={14}/></div>}
   </div>;
 }
