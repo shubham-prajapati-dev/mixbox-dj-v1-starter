@@ -87,38 +87,57 @@ async function importGoogleDrive(url, credential) {
 
 async function importDropbox(url, credential) {
   if (!credential.trim()) throw new Error("Add a Dropbox access token. Dropbox folder listing requires an API token with files.metadata.read and sharing.read.");
-  const response = await fetch("https://api.dropboxapi.com/2/files/list_folder", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + credential.trim(), "Content-Type": "application/json" },
-    body: JSON.stringify({ path: "", recursive: true, limit: 2000, shared_link: { url } })
-  });
-  if (!response.ok) await asError(response, "Dropbox could not list this shared folder. Check the token scopes and public link.");
-  let data = await response.json();
-  const entries = [...(data.entries || [])];
-  while (data.has_more && data.cursor) {
-    const next = await fetch("https://api.dropboxapi.com/2/files/list_folder/continue", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + credential.trim(), "Content-Type": "application/json" },
-      body: JSON.stringify({ cursor: data.cursor })
-    });
-    if (!next.ok) await asError(next, "Dropbox folder pagination failed.");
-    data = await next.json();
-    entries.push(...(data.entries || []));
+  const queue = [{ path: "", display: "" }];
+  const tracks = [];
+  const visited = new Set();
+  while (queue.length) {
+    const folder = queue.shift();
+    if (visited.has(folder.path)) continue;
+    visited.add(folder.path);
+    let data = await (async () => {
+      const response = await fetch("https://api.dropboxapi.com/2/files/list_folder", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + credential.trim(), "Content-Type": "application/json" },
+        body: JSON.stringify({ path: folder.path, recursive: false, limit: 2000, shared_link: { url } })
+      });
+      if (!response.ok) await asError(response, "Dropbox could not list this shared folder. Check the token scopes and public link.");
+      return response.json();
+    })();
+    const entries = [...(data.entries || [])];
+    while (data.has_more && data.cursor) {
+      const next = await fetch("https://api.dropboxapi.com/2/files/list_folder/continue", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + credential.trim(), "Content-Type": "application/json" },
+        body: JSON.stringify({ cursor: data.cursor })
+      });
+      if (!next.ok) await asError(next, "Dropbox folder pagination failed.");
+      data = await next.json();
+      entries.push(...(data.entries || []));
+    }
+    for (const entry of entries) {
+      const relativePath = folder.path ? folder.path + "/" + entry.name : entry.name;
+      const displayPath = folder.display ? folder.display + "/" + entry.name : entry.name;
+      if (entry[".tag"] === "folder") {
+        queue.push({ path: relativePath, display: displayPath });
+      } else if (entry[".tag"] === "file" && isAudio(entry.name)) {
+        tracks.push({
+          id: "cloud-dropbox-" + entry.id,
+          title: entry.name.replace(AUDIO_EXT, ""),
+          artist: "Dropbox",
+          album: folder.display || "Cloud folder",
+          duration: "—",
+          folder: "",
+          source: "Cloud",
+          cloudProvider: "dropbox",
+          cloudPath: relativePath,
+          cloudSharedUrl: url,
+          cloudToken: credential.trim(),
+          color: "blue"
+        });
+      }
+    }
   }
-  return entries.filter(file => file[".tag"] === "file" && isAudio(file.name)).map(file => ({
-    id: "cloud-dropbox-" + file.id,
-    title: file.name.replace(AUDIO_EXT, ""),
-    artist: "Dropbox",
-    album: (file.path_display || "").split("/").slice(1, -1).join("/") || "Cloud folder",
-    duration: "—",
-    folder: "",
-    source: "Cloud",
-    cloudProvider: "dropbox",
-    cloudPath: file.path_lower || file.path_display,
-    cloudSharedUrl: url,
-    cloudToken: credential.trim(),
-    color: "blue"
-  }));
+  return tracks;
 }
 
 async function importOneDrive(url, credential) {
