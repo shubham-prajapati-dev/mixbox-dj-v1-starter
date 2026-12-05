@@ -450,8 +450,8 @@ function App() {
 
   const handleDeckDrop = (deck, event) => {
     event.preventDefault();
-    const id = Number(event.dataTransfer.getData("text/plain"));
-    const song = songs.find(item => item.id === id);
+    const id = event.dataTransfer.getData("text/plain");
+    const song = songs.find(item => String(item.id) === id);
     if (!song) return;
     if (deck === "A") loadToDeckA(song);
     else loadToDeckB(song);
