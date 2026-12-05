@@ -131,7 +131,6 @@ async function importDropbox(url, credential) {
           cloudProvider: "dropbox",
           cloudPath: relativePath,
           cloudSharedUrl: url,
-          cloudToken: credential.trim(),
           color: "blue"
         });
       }
@@ -193,12 +192,12 @@ export async function importPublicCloudFolder(url, credential) {
   return { provider, tracks: await importOneDrive(url, credential) };
 }
 
-export async function resolveCloudAudio(track) {
+export async function resolveCloudAudio(track, credential = "") {
   if (track.cloudProvider === "dropbox") {
     const response = await fetch("https://content.dropboxapi.com/2/sharing/get_shared_link_file", {
       method: "POST",
       headers: {
-        Authorization: "Bearer " + track.cloudToken,
+        Authorization: "Bearer " + credential,
         "Dropbox-API-Arg": JSON.stringify({ url: track.cloudSharedUrl, path: track.cloudPath })
       }
     });
