@@ -92,6 +92,8 @@ function App() {
   const [energyB, setEnergyB] = useState("3");
   const [analysisBusy, setAnalysisBusy] = useState(false);
   const [analysisSummary, setAnalysisSummary] = useState("");
+  const [mixCountdown, setMixCountdown] = useState(null);
+  const [mixCheckDone, setMixCheckDone] = useState(false);
   const [bpmSynced, setBpmSynced] = useState(false);
   const [autoDj, setAutoDj] = useState(false);
   const [mixing, setMixing] = useState(false);
@@ -108,6 +110,15 @@ function App() {
   const folderInput = useRef(null);
   const ytPlayerARef = useRef(null);
   const ytPlayerBRef = useRef(null);
+
+  useEffect(() => {
+    if (mixCountdown === null) return undefined;
+    const timer = window.setTimeout(() => {
+      if (mixCountdown > 1) setMixCountdown(value => value - 1);
+      else { setMixCountdown(null); setMixCheckDone(true); }
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [mixCountdown]);
 
   const smartMix = useMemo(() => {
     const a = Number(bpmA), b = Number(bpmB);
@@ -791,6 +802,15 @@ function App() {
               <label><span>DECK B KEY</span><select value={keyB} onChange={e=>setKeyB(e.target.value)}><option value="">Select key</option>{musicalKeys.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
               <label><span>DECK A ENERGY</span><select value={energyA} onChange={e=>setEnergyA(e.target.value)}>{[1,2,3,4,5].map(v=><option key={v} value={v}>{v} · {["Very low","Low","Medium","High","Peak"][v-1]}</option>)}</select></label>
               <label><span>DECK B ENERGY</span><select value={energyB} onChange={e=>setEnergyB(e.target.value)}>{[1,2,3,4,5].map(v=><option key={v} value={v}>{v} · {["Very low","Low","Medium","High","Peak"][v-1]}</option>)}</select></label>
+            </div>
+            <div className="mix-countdown-row">
+              <button className="mix-check-button" onClick={() => { setMixCheckDone(false); setMixCountdown(3); }} disabled={mixCountdown !== null}>
+                {mixCountdown !== null ? "CHECKING COMPATIBILITY…" : "✦ RUN MIX COMPATIBILITY"}
+              </button>
+              <div className={`mix-countdown-display ${mixCountdown !== null ? "is-counting" : mixCheckDone ? "is-done" : ""}`} aria-live="polite">
+                {mixCountdown !== null ? mixCountdown : mixCheckDone ? "READY" : "3 · 2 · 1"}
+              </div>
+              <small>{mixCountdown !== null ? "Analysing the transition…" : mixCheckDone ? "Compatibility check complete" : "Press to start a 3-second mix countdown"}</small>
             </div>
             <div className="smart-mix-result">
               <span className={smartMix.bpmScore === null ? "" : smartMix.bpmScore >= 85 ? "good" : "caution"}>{smartMix.bpmNote}</span>
