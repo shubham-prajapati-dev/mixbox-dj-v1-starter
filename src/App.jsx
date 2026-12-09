@@ -422,7 +422,6 @@ function App() {
     if (!link) { setNotice("Paste a public cloud folder link."); return; }
     const detected = detectCloudProvider(link);
     if (!detected) { setNotice("Use a Google Drive, Dropbox, or OneDrive shared folder link."); return; }
-    if (cloudProvider !== "auto" && cloudProvider !== detected) { setNotice("The selected provider does not match the pasted link."); return; }
     setCloudImporting(true);
     try {
       const { provider, tracks } = await importPublicCloudFolder(link);
