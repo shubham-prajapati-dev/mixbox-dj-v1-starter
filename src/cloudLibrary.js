@@ -19,7 +19,8 @@ function directAudioTrack(value, provider) {
   } else if (provider === "onedrive") {
     url.searchParams.set("download", "1");
   } else if (provider === "google-drive") {
-    const fileId = url.pathname.match(/\\/file\\/d\\/([^/]+)/)?.[1] || url.searchParams.get("id");
+    const pathParts = url.pathname.split("/");
+    const fileId = pathParts[pathParts.indexOf("d") + 1] || url.searchParams.get("id");
     if (!fileId) return null;
     title = title.replace(AUDIO_EXT, "") || "Google Drive audio";
     return {
