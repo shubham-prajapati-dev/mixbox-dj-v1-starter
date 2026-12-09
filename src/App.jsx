@@ -26,6 +26,21 @@ const seedSongs = [
 ];
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const parseYouTubePlaylistId = (value) => { try { return new URL(value).searchParams.get("list") || ""; } catch { return ""; } };
+const camelotKeys = {
+  "C major":"8B","A minor":"8A","G major":"9B","E minor":"9A","D major":"10B","B minor":"10A",
+  "A major":"11B","F# minor":"11A","E major":"12B","C# minor":"12A","B major":"1B","G# minor":"1A",
+  "F# major":"2B","D# minor":"2A","C# major":"3B","A# minor":"3A","G# major":"4B","F minor":"4A",
+  "D# major":"5B","C minor":"5A","A# major":"6B","G minor":"6A","F major":"7B","D minor":"7A"
+};
+const musicalKeys = ["C major","C# major","D major","D# major","E major","F major","F# major","G major","G# major","A major","A# major","B major","C minor","C# minor","D minor","D# minor","E minor","F minor","F# minor","G minor","G# minor","A minor","A# minor","B minor"];
+const camelotCompatible = (first, second) => {
+  if (!first || !second) return null;
+  const a = camelotKeys[first], b = camelotKeys[second];
+  if (!a || !b) return null;
+  const an = Number(a.slice(0,-1)), bn = Number(b.slice(0,-1));
+  const adjacent = (an === bn || (an-bn+12)%12 === 1 || (bn-an+12)%12 === 1);
+  return adjacent && (a.slice(-1) === b.slice(-1) || an === bn);
+};
 const isoDurationToSeconds = (value) => {
   const match = value?.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
   return match ? Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0) : 0;
@@ -67,6 +82,10 @@ function App() {
   const [loopB, setLoopB] = useState({ enabled: false, seconds: 0, start: null, end: null });
   const [bpmA, setBpmA] = useState("");
   const [bpmB, setBpmB] = useState("");
+  const [keyA, setKeyA] = useState("");
+  const [keyB, setKeyB] = useState("");
+  const [energyA, setEnergyA] = useState("3");
+  const [energyB, setEnergyB] = useState("3");
   const [bpmSynced, setBpmSynced] = useState(false);
   const [autoDj, setAutoDj] = useState(false);
   const [mixing, setMixing] = useState(false);
@@ -83,6 +102,26 @@ function App() {
   const folderInput = useRef(null);
   const ytPlayerARef = useRef(null);
   const ytPlayerBRef = useRef(null);
+
+  const smartMix = useMemo(() => {
+    const a = Number(bpmA), b = Number(bpmB);
+    const hasBpm = Number.isFinite(a) && Number.isFinite(b) && a >= 40 && a <= 240 && b >= 40 && b <= 240;
+    let bpmScore = null, suggestedRate = null, bpmNote = "Enter both BPM values";
+    if (hasBpm) {
+      const candidates = [b / a, (b * 2) / a, b / (a * 2)];
+      suggestedRate = candidates.sort((x,y) => Math.abs(Math.log(x))-Math.abs(Math.log(y)))[0];
+      const normalizedDiff = Math.abs((b * (suggestedRate === (b*2/a) ? 0.5 : suggestedRate === (b/(a*2)) ? 2 : 1)) - a);
+      bpmScore = Math.max(0, Math.round(100 - normalizedDiff / a * 100));
+      bpmNote = bpmScore >= 92 ? "Excellent tempo match" : bpmScore >= 80 ? "Good tempo match" : "Tempo needs adjustment";
+    }
+    const keyMatch = camelotCompatible(keyA,keyB);
+    const energyDiff = Math.abs(Number(energyA)-Number(energyB));
+    const energyScore = Math.max(0,100-energyDiff*25);
+    const parts = [bpmScore, keyMatch === null ? null : keyMatch ? 100 : 25, energyScore].filter(v => v !== null);
+    const score = parts.length ? Math.round(parts.reduce((sum,v)=>sum+v,0)/parts.length) : null;
+    const recommendation = score === null ? "Add track details to get a mix suggestion." : score >= 85 ? "Great match — ready to mix." : score >= 65 ? "Usable match — try a gradual transition." : "Potential clash — adjust tempo, key or energy first.";
+    return { score, bpmScore, bpmNote, suggestedRate, keyMatch, energyDiff, recommendation };
+  }, [bpmA,bpmB,keyA,keyB,energyA,energyB]);
 
   const visibleSongs = useMemo(() => songs.filter(s =>
     (activeFolder === "all" || s.folder === activeFolder) &&
@@ -656,6 +695,25 @@ function App() {
               {mixing && <button className="auto-dj-cancel" onClick={() => { if (mixTimerRef.current) clearInterval(mixTimerRef.current); mixTimerRef.current = null; setMixing(false); mixLockRef.current = false; setPlayingB(false); setNotice("Auto Mix cancelled."); }}>CANCEL</button>}
             </div>
           </div>
+          <section className="smart-mix-panel">
+            <div className="smart-mix-heading"><div><div className="eyebrow"><Sparkles size={13}/> SMART TRANSITION ASSISTANT</div><h3>Mix compatibility</h3></div>
+              <div className="mix-score"><strong>{smartMix.score === null ? "—" : smartMix.score}</strong><small>{smartMix.score === null ? "NO SCORE" : "MATCH SCORE"}</small></div>
+            </div>
+            <div className="smart-mix-controls">
+              <label><span>DECK A KEY</span><select value={keyA} onChange={e=>setKeyA(e.target.value)}><option value="">Select key</option>{musicalKeys.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
+              <label><span>DECK B KEY</span><select value={keyB} onChange={e=>setKeyB(e.target.value)}><option value="">Select key</option>{musicalKeys.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
+              <label><span>DECK A ENERGY</span><select value={energyA} onChange={e=>setEnergyA(e.target.value)}>{[1,2,3,4,5].map(v=><option key={v} value={v}>{v} · {["Very low","Low","Medium","High","Peak"][v-1]}</option>)}</select></label>
+              <label><span>DECK B ENERGY</span><select value={energyB} onChange={e=>setEnergyB(e.target.value)}>{[1,2,3,4,5].map(v=><option key={v} value={v}>{v} · {["Very low","Low","Medium","High","Peak"][v-1]}</option>)}</select></label>
+            </div>
+            <div className="smart-mix-result">
+              <span className={smartMix.bpmScore === null ? "" : smartMix.bpmScore >= 85 ? "good" : "caution"}>{smartMix.bpmNote}</span>
+              <span>{smartMix.keyMatch === null ? "Select both musical keys" : smartMix.keyMatch ? "Harmonic match · Camelot compatible" : "Key clash · consider another track"}</span>
+              <span>Energy gap: {smartMix.energyDiff} level(s)</span>
+              <b>{smartMix.recommendation}</b>
+            </div>
+            <small className="smart-mix-disclaimer">Key and energy are user-entered estimates; MixBox does not yet analyse audio to detect musical key, beat phase or energy automatically. BPM suggestions use the values entered on each deck.</small>
+            <div className="smart-mix-actions"><button onClick={() => { if (!bpmA || !bpmB) { setNotice("Enter BPM on both decks before applying tempo match."); return; } syncBpm(); }}>APPLY BPM MATCH</button><button onClick={() => { setKeyA(""); setKeyB(""); setEnergyA("3"); setEnergyB("3"); setNotice("Smart transition details reset."); }}>RESET DETAILS</button></div>
+          </section>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
             <div className="channel-faders"><div className="panel-label">CHANNEL FADERS <small>KEYBOARD CONTROL</small></div><div className="channel-fader-pair"><label className="channel-fader deck-a-fader"><span>A · DECK 1</span><input data-channel-fader="A" aria-label="Deck A channel volume. Left arrow increases, right arrow decreases." type="range" min="0" max="100" value={deckVolumeA} onChange={e => setDeckVolumeA(+e.target.value)}/><b>{deckVolumeA}</b><small className="fader-key-hint">← UP · DOWN →</small></label><label className="channel-fader deck-b-fader"><span>B · DECK 2</span><input data-channel-fader="B" aria-label="Deck B channel volume. Up arrow increases, down arrow decreases." type="range" min="0" max="100" value={deckVolumeB} onChange={e => setDeckVolumeB(+e.target.value)}/><b>{deckVolumeB}</b><small className="fader-key-hint">↑ UP · DOWN ↓</small></label></div></div>
