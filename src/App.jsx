@@ -265,9 +265,36 @@ function App() {
       const isEditable = target?.isContentEditable || tag === "input" && !target.hasAttribute("data-channel-fader") || tag === "textarea" || tag === "select";
       if (isEditable || event.altKey || event.ctrlKey || event.metaKey) return;
       const step = event.shiftKey ? 10 : 2;
-      if (event.key.toLowerCase() === "k" || event.key.toLowerCase() === "l") {
+      const key = event.key.toLowerCase();
+      if (key === "s") {
         event.preventDefault();
-        setCross(value => Math.max(0, Math.min(100, value + (event.key.toLowerCase() === "k" ? -12.5 : 12.5))));
+        if (!current) { setNotice("Load a track into Deck A first."); return; }
+        if (current.youtubeVideoId) {
+          if (typeof ytPlayerARef.current?.playVideo !== "function" || typeof ytPlayerARef.current?.pauseVideo !== "function") { setNotice("Deck A YouTube player is still loading."); return; }
+          setPlaying(value => !value);
+        } else if (localFiles[current.id]) {
+          setupAudio();
+          audioCtx.current?.resume();
+          setPlaying(value => !value);
+        } else setNotice("Add a local audio file to Deck A to enable playback.");
+        return;
+      }
+      if (key === "f") {
+        event.preventDefault();
+        if (!deckB) { setNotice("Load a track into Deck B first."); return; }
+        if (deckB.youtubeVideoId) {
+          if (typeof ytPlayerBRef.current?.playVideo !== "function" || typeof ytPlayerBRef.current?.pauseVideo !== "function") { setNotice("Deck B YouTube player is still loading."); return; }
+          setPlayingB(value => !value);
+        } else if (localFiles[deckB.id]) {
+          setupAudio();
+          audioCtx.current?.resume();
+          setPlayingB(value => !value);
+        } else setNotice("Add a local audio file to Deck B to enable playback.");
+        return;
+      }
+      if (key === "k" || key === "l") {
+        event.preventDefault();
+        setCross(value => Math.max(0, Math.min(100, value + (key === "k" ? -12.5 : 12.5))));
         return;
       }
       const keyActions = {
