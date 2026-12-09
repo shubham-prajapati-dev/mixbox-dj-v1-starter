@@ -46,7 +46,6 @@ function App() {
   const [showImport, setShowImport] = useState(false);
   const [showCloudImport, setShowCloudImport] = useState(false);
   const [cloudUrl, setCloudUrl] = useState("");
-  const [cloudProvider, setCloudProvider] = useState("auto");
   const [cloudImporting, setCloudImporting] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [playlistUrl, setPlaylistUrl] = useState("");
@@ -441,7 +440,6 @@ function App() {
       setActiveFolder(folderId);
       setShowCloudImport(false);
       setCloudUrl("");
-      setCloudProvider("auto");
       setNotice("Imported " + additions.length + " audio tracks from " + providerNames[provider] + " into " + folderName + ".");
     } catch (error) {
       setNotice(error.message || "Cloud folder import failed. Check the public link and provider access.");
