@@ -94,6 +94,7 @@ function App() {
   const [analysisSummary, setAnalysisSummary] = useState("");
   const [mixCountdown, setMixCountdown] = useState(null);
   const [mixCheckDone, setMixCheckDone] = useState(false);
+  const [smartMixExpanded, setSmartMixExpanded] = useState(false);
   const [bpmSynced, setBpmSynced] = useState(false);
   const [autoDj, setAutoDj] = useState(false);
   const [mixing, setMixing] = useState(false);
@@ -110,6 +111,8 @@ function App() {
   const folderInput = useRef(null);
   const ytPlayerARef = useRef(null);
   const ytPlayerBRef = useRef(null);
+  const keyboardDecksRef = useRef({});
+  keyboardDecksRef.current = { current, deckB, localFiles };
 
   useEffect(() => {
     if (mixCountdown === null) return undefined;
@@ -279,11 +282,12 @@ function App() {
       const key = event.key.toLowerCase();
       if (key === "s" || key === "x") {
         event.preventDefault();
-        if (!current) { setNotice("Load a track into Deck A first."); return; }
-        if (current.youtubeVideoId) {
+        const activeA = keyboardDecksRef.current.current;
+        if (!activeA) { setNotice("Load a track into Deck A first."); return; }
+        if (activeA.youtubeVideoId) {
           if (typeof ytPlayerARef.current?.playVideo !== "function" || typeof ytPlayerARef.current?.pauseVideo !== "function") { setNotice("Deck A YouTube player is still loading."); return; }
           setPlaying(value => !value);
-        } else if (localFiles[current.id]) {
+        } else if (keyboardDecksRef.current.localFiles[activeA.id]) {
           setupAudio();
           audioCtx.current?.resume();
           setPlaying(value => !value);
@@ -292,11 +296,12 @@ function App() {
       }
       if (key === "f" || key === "v") {
         event.preventDefault();
-        if (!deckB) { setNotice("Load a track into Deck B first."); return; }
-        if (deckB.youtubeVideoId) {
+        const activeB = keyboardDecksRef.current.deckB;
+        if (!activeB) { setNotice("Load a track into Deck B first."); return; }
+        if (activeB.youtubeVideoId) {
           if (typeof ytPlayerBRef.current?.playVideo !== "function" || typeof ytPlayerBRef.current?.pauseVideo !== "function") { setNotice("Deck B YouTube player is still loading."); return; }
           setPlayingB(value => !value);
-        } else if (localFiles[deckB.id]) {
+        } else if (keyboardDecksRef.current.localFiles[activeB.id]) {
           setupAudio();
           audioCtx.current?.resume();
           setPlayingB(value => !value);
@@ -580,6 +585,12 @@ function App() {
     }
   };
 
+  const setCueAt = (deck, value) => {
+    const point = Math.max(0, Number(value) || 0);
+    (deck === "A" ? setCueA : setCueB)(point);
+    setNotice(`Deck ${deck}: Cue marker set at ${fmt(point)}.`);
+  };
+
   const seekDeck = (deck, value) => {
     const audio = deck === "A" ? audioARef.current : audioBRef.current;
     const player = deck === "A" ? ytPlayerARef.current : ytPlayerBRef.current;
@@ -781,8 +792,8 @@ function App() {
         <section className="mixer-section">
           <div className="mixer-heading"><div><div className="eyebrow"><AudioLines size={13}/> PERFORMANCE MODE</div><h2>DJ Console<span className="period">.</span></h2></div><div className="live-pill"><i/> MIXER STANDBY</div></div>
           <div className="decks">
-            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} loopEnabled={loopA.enabled} loopSeconds={loopA.seconds} onLoopToggle={() => toggleLoop("A")} cueSet={cueA !== null} onCue={() => setOrJumpCue("A")} bpm={bpmA} onBpmChange={value => { setBpmA(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if (current?.youtubeVideoId) { if (typeof ytPlayerARef.current?.playVideo !== "function" || typeof ytPlayerARef.current?.pauseVideo !== "function") { setNotice("YouTube player is still loading. Try again shortly."); return; } setPlaying(value => !value); } else if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])} youtubeVideoId={current?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerARef} playerVolume={Math.round(Math.cos((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100) * 100)} onYoutubeTime={setTimeA} onYoutubePlayState={setPlaying}/>
-            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} loopEnabled={loopB.enabled} loopSeconds={loopB.seconds} onLoopToggle={() => toggleLoop("B")} cueSet={cueB !== null} onCue={() => setOrJumpCue("B")} bpm={bpmB} onBpmChange={value => { setBpmB(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])} youtubeVideoId={deckB?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerBRef} playerVolume={Math.round(Math.sin((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100) * 100)} onYoutubeTime={setTimeB} onYoutubePlayState={setPlayingB}/>
+            <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} loopEnabled={loopA.enabled} loopSeconds={loopA.seconds} onLoopToggle={() => toggleLoop("A")} cueSet={cueA !== null} cueTime={cueA} onSetCue={value => setCueAt("A", value)} onCue={() => setOrJumpCue("A")} bpm={bpmA} onBpmChange={value => { setBpmA(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if (current?.youtubeVideoId) { if (typeof ytPlayerARef.current?.playVideo !== "function" || typeof ytPlayerARef.current?.pauseVideo !== "function") { setNotice("YouTube player is still loading. Try again shortly."); return; } setPlaying(value => !value); } else if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])} youtubeVideoId={current?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerARef} playerVolume={Math.round(Math.cos((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100) * 100)} onYoutubeTime={setTimeA} onYoutubePlayState={setPlaying}/>
+            <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} loopEnabled={loopB.enabled} loopSeconds={loopB.seconds} onLoopToggle={() => toggleLoop("B")} cueSet={cueB !== null} cueTime={cueB} onSetCue={value => setCueAt("B", value)} onCue={() => setOrJumpCue("B")} bpm={bpmB} onBpmChange={value => { setBpmB(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])} youtubeVideoId={deckB?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerBRef} playerVolume={Math.round(Math.sin((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100) * 100)} onYoutubeTime={setTimeB} onYoutubePlayState={setPlayingB}/>
           </div>
           <div className="auto-dj-bar">
             <div className="auto-dj-copy"><b><Radio size={15}/> AUTO DJ</b><span>{autoDj ? "Automatic transition armed · starts 15 seconds before Deck A ends" : "Manual or automatic seamless transition"}</span><small>Works with local + YouTube decks. Enter BPM on both decks for tempo matching; YouTube does not expose audio for automatic beat-grid analysis.</small></div>
@@ -794,8 +805,12 @@ function App() {
           </div>
           <section className="smart-mix-panel">
             <div className="smart-mix-heading"><div><div className="eyebrow"><Sparkles size={13}/> SMART TRANSITION ASSISTANT</div><h3>Mix compatibility</h3></div>
-              <div className="mix-score"><strong>{smartMix.score === null ? "—" : smartMix.score}</strong><small>{smartMix.score === null ? "NO SCORE" : "MATCH SCORE"}</small></div>
+              <div className="smart-mix-heading-actions">
+                <div className="mix-score"><strong>{smartMix.score === null ? "—" : smartMix.score}</strong><small>{smartMix.score === null ? "NO SCORE" : "MATCH SCORE"}</small></div>
+                <button className="smart-mix-expand" onClick={() => setSmartMixExpanded(value => !value)} aria-expanded={smartMixExpanded} aria-label={smartMixExpanded ? "Collapse mix compatibility" : "Expand mix compatibility"}>{smartMixExpanded ? "HIDE" : "DETAILS"} <ChevronDown size={15}/></button>
+              </div>
             </div>
+            {smartMixExpanded && <>
             <div className="smart-local-actions"><button onClick={analyzeLoadedLocalTracks} disabled={analysisBusy || (!(current?.source === "Local" && localFiles[current.id]) && !(deckB?.source === "Local" && localFiles[deckB.id]))}>{analysisBusy ? "ANALYSING LOCAL AUDIO…" : "✦ ANALYSE LOADED LOCAL TRACKS"}</button><span>{analysisSummary || "Analyses loaded local files for estimated BPM, key and energy."}</span></div>
             <div className="smart-mix-controls">
               <label><span>DECK A KEY</span><select value={keyA} onChange={e=>setKeyA(e.target.value)}><option value="">Select key</option>{musicalKeys.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
@@ -820,6 +835,7 @@ function App() {
             </div>
             <small className="smart-mix-disclaimer">Local files are analysed in your browser using audio decoding, frequency/chroma and rhythm-envelope estimates. Results are approximate: BPM may be half/double-time, key confidence varies by genre, and energy is a rough loudness estimate. YouTube tracks still require manual details.</small>
             <div className="smart-mix-actions"><button onClick={() => { if (!bpmA || !bpmB) { setNotice("Enter BPM on both decks before applying tempo match."); return; } syncBpm(); }}>APPLY BPM MATCH</button><button onClick={() => { setKeyA(""); setKeyB(""); setEnergyA("3"); setEnergyB("3"); setNotice("Smart transition details reset."); }}>RESET DETAILS</button></div>
+            </>}
           </section>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
@@ -839,7 +855,7 @@ function App() {
   </div>;
 }
 
-function Deck({ label, accent, song, playing, time, loopEnabled, loopSeconds, onLoopToggle, cueSet, onCue, bpm, onBpmChange, onSeek, onDrop, onPlay, onBack, onNext, isLocal, youtubeVideoId, ytApiReady, ytPlayerRef, playerVolume, onYoutubeTime, onYoutubePlayState }) {
+function Deck({ label, accent, song, playing, time, loopEnabled, loopSeconds, onLoopToggle, cueSet, cueTime, onSetCue, onCue, bpm, onBpmChange, onSeek, onDrop, onPlay, onBack, onNext, isLocal, youtubeVideoId, ytApiReady, ytPlayerRef, playerVolume, onYoutubeTime, onYoutubePlayState }) {
   const duration = time?.duration || 0;
   const currentTime = time?.current || 0;
   const progress = duration ? (currentTime / duration) * 100 : 0;
@@ -853,9 +869,12 @@ function Deck({ label, accent, song, playing, time, loopEnabled, loopSeconds, on
       <span className="deck-track-duration">{fmt(duration || 0)}</span>
     </div>
     {youtubeVideoId && <YoutubeDeckPlayer key={youtubeVideoId} videoId={youtubeVideoId} apiReady={ytApiReady} playerRef={ytPlayerRef} playerVolume={playerVolume} onTime={onYoutubeTime} onPlayState={onYoutubePlayState}/>}
-    <div className="deck-wave-wrap">
-      <div className="deck-waveform">{Array.from({length:76},(_,i)=><i key={i} style={{height:`${8 + ((i*19+11)%29)}px`}}/>)}</div>
+    <div className="deck-wave-wrap deck-wave-interactive" role="slider" tabIndex={duration ? 0 : -1} aria-label={`${label} waveform: tap to set cue point`} aria-valuemin="0" aria-valuemax={duration} aria-valuenow={currentTime}
+      onClick={e => { if (!duration) return; const rect = e.currentTarget.getBoundingClientRect(); const point = Math.max(0, Math.min(duration, ((e.clientX - rect.left) / rect.width) * duration)); onSetCue(point); onSeek(point); }}
+      onKeyDown={e => { if (!duration || (e.key !== "Enter" && e.key !== " ")) return; e.preventDefault(); onSetCue(currentTime); }}>
+      <div className="deck-waveform">{Array.from({length:76},(_,i)=><i key={i} style={{height:8 + ((i*19+11)%29)}}/>)}</div>
       <div className="deck-wave-progress" style={{width:`${progress}%`}}/>
+      {cueTime !== null && cueTime !== undefined && duration > 0 && <div className="deck-cue-marker" style={{left:`${Math.min(100, cueTime / duration * 100)}%`}} title={`Cue point ${fmt(cueTime)}`}><i/><span>CUE</span></div>}
     </div>
     <div className="deck-performance">
       {!youtubeVideoId && <div className="deck-jog" aria-label={`${label} virtual turntable`}>
@@ -869,7 +888,7 @@ function Deck({ label, accent, song, playing, time, loopEnabled, loopSeconds, on
           <button onClick={onBack} title="Previous track"><SkipBack size={17}/></button>
           <button className="deck-play" onClick={onPlay} title={playing ? "Pause" : "Play"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
           <button onClick={onNext} title="Next track"><SkipForward size={17}/></button>
-          <button className={`deck-loop-button ${loopEnabled ? "active" : ""}`} onClick={onLoopToggle} title={loopEnabled ? "Loop armed" : "Enable loop, then press 1–9"}>LOOP{loopSeconds ? " " + loopSeconds + "s" : ""}</button><button className={`deck-cue-button ${cueSet ? "active" : ""}`} onClick={onCue} title={cueSet ? "Return to saved cue point · keyboard S/F" : "Set cue point · keyboard S/F"}><span>CUE</span><kbd>{label === "DECK A" ? "S" : "F"}</kbd></button>
+          <button className={`deck-loop-button ${loopEnabled ? "active" : ""}`} onClick={onLoopToggle} title={loopEnabled ? "Loop armed" : "Enable loop, then press 1–9"}>LOOP{loopSeconds ? " " + loopSeconds + "s" : ""}</button><button className={`deck-cue-button ${cueSet ? "active" : ""}`} onClick={onCue} title={cueSet ? "Return to saved cue point · keyboard S/F" : "Set cue point · keyboard S/F"}><span>CUE</span><kbd>{label === "DECK A" ? "X" : "V"}</kbd></button>
           <label className="bpm-input"><input aria-label={`${label} BPM`} type="number" min="40" max="240" step="0.1" value={bpm} placeholder="—" onChange={e => onBpmChange(e.target.value)}/><small>MANUAL BPM</small></label>
         </div>
       </div>
