@@ -822,7 +822,7 @@ function Deck({ label, accent, song, playing, time, loopEnabled, loopSeconds, on
           <button onClick={onBack} title="Previous track"><SkipBack size={17}/></button>
           <button className="deck-play" onClick={onPlay} title={playing ? "Pause" : "Play"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
           <button onClick={onNext} title="Next track"><SkipForward size={17}/></button>
-          <button className={`deck-loop-button ${loopEnabled ? "active" : ""}`} onClick={onLoopToggle} title={loopEnabled ? "Loop armed" : "Enable loop, then press 1–9"}>LOOP{loopSeconds ? " " + loopSeconds + "s" : ""}</button><button className={`deck-cue-button ${cueSet ? "active" : ""}`} onClick={onCue} title={cueSet ? "Return to saved cue point" : "Set cue point at current position"}>CUE</button>
+          <button className={`deck-loop-button ${loopEnabled ? "active" : ""}`} onClick={onLoopToggle} title={loopEnabled ? "Loop armed" : "Enable loop, then press 1–9"}>LOOP{loopSeconds ? " " + loopSeconds + "s" : ""}</button><button className={`deck-cue-button ${cueSet ? "active" : ""}`} onClick={onCue} title={cueSet ? "Return to saved cue point · keyboard S/F" : "Set cue point · keyboard S/F"}><span>CUE</span><kbd>{label === "DECK A" ? "S" : "F"}</kbd></button>
           <label className="bpm-input"><input aria-label={`${label} BPM`} type="number" min="40" max="240" step="0.1" value={bpm} placeholder="—" onChange={e => onBpmChange(e.target.value)}/><small>MANUAL BPM</small></label>
         </div>
       </div>
