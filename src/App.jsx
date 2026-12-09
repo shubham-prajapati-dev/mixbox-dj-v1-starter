@@ -2540,8 +2540,7 @@ function Deck({ label, accent, song, playing, time, loopEnabled, loopSeconds, on
         </div>
       </div>
     </div>
-  </div>
-  );
+  </div>;
 }
 function YoutubeDeckPlayer({
   videoId,
