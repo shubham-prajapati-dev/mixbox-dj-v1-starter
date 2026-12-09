@@ -305,6 +305,7 @@ function App() {
   }, [bass, mid, treble, volume, cross, deckVolumeA, deckVolumeB]);
 
   const chooseSong = (song) => {
+    setCueA(null);
     setLoopA({ enabled: false, seconds: 0, start: null, end: null });
     setCurrent(song);
     setPlaying(Boolean(localFiles[song.id]));
@@ -464,6 +465,7 @@ function App() {
     return url;
   };
   const loadToDeckA = async (song) => {
+    setCueA(null);
     setLoopA({ enabled: false, seconds: 0, start: null, end: null });
     setCurrent(song);
     setPlaying(false);
@@ -476,6 +478,7 @@ function App() {
     setNotice(localFiles[song.id] || song.youtubeVideoId ? `Loaded ${song.title} into Deck A.` : "This demo track has no playable audio.");
   };
   const loadToDeckB = async (song) => {
+    setCueB(null);
     setLoopB({ enabled: false, seconds: 0, start: null, end: null });
     if (!localFiles[song.id] && !song.youtubeVideoId && song.source !== "Cloud") { setNotice("This demo track has no playable audio."); return; }
     setDeckB(song);
