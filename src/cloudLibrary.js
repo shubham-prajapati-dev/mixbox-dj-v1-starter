@@ -1,4 +1,4 @@
-const AUDIO_EXT = /\\.(mp3|wav|ogg|oga|m4a|aac|flac|aiff|aif|opus)(?:$|[?#])/i;
+const AUDIO_EXT = /\.(mp3|wav|ogg|oga|m4a|aac|flac|aiff|aif|opus)(?:$|[?#])/i;
 
 export function detectCloudProvider(value) {
   let host = "";
