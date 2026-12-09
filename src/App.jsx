@@ -263,6 +263,8 @@ function App() {
     deckAChain.gain.gain.value = Math.cos(position * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100);
     deckBChain.gain.gain.value = Math.sin(position * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100);
   };
+  const setupAudioRef = useRef(setupAudio);
+  setupAudioRef.current = setupAudio;
 
   useEffect(() => {
     const position = cross / 100;
@@ -288,7 +290,7 @@ function App() {
           if (typeof ytPlayerARef.current?.playVideo !== "function" || typeof ytPlayerARef.current?.pauseVideo !== "function") { setNotice("Deck A YouTube player is still loading."); return; }
           setPlaying(value => !value);
         } else if (keyboardDecksRef.current.localFiles[activeA.id]) {
-          setupAudio();
+          setupAudioRef.current();
           audioCtx.current?.resume();
           setPlaying(value => !value);
         } else setNotice("Add a local audio file to Deck A to enable playback.");
@@ -302,7 +304,7 @@ function App() {
           if (typeof ytPlayerBRef.current?.playVideo !== "function" || typeof ytPlayerBRef.current?.pauseVideo !== "function") { setNotice("Deck B YouTube player is still loading."); return; }
           setPlayingB(value => !value);
         } else if (keyboardDecksRef.current.localFiles[activeB.id]) {
-          setupAudio();
+          setupAudioRef.current();
           audioCtx.current?.resume();
           setPlayingB(value => !value);
         } else setNotice("Add a local audio file to Deck B to enable playback.");
