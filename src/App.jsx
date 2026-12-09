@@ -74,6 +74,7 @@ function App() {
   const [mid, setMid] = useState(50);
   const [treble, setTreble] = useState(50);
   const [cross, setCross] = useState(50);
+  const [fadeSeconds, setFadeSeconds] = useState(8);
   const [volume, setVolume] = useState(80);
   const [deckVolumeA, setDeckVolumeA] = useState(80);
   const [deckVolumeB, setDeckVolumeB] = useState(80);
@@ -655,7 +656,7 @@ function App() {
     setMixing(true);
     setPlayingB(true);
     const start = cross;
-    const duration = 8000;
+    const duration = fadeSeconds * 1000;
     const startedAt = Date.now();
     if (mixTimerRef.current) clearInterval(mixTimerRef.current);
     mixTimerRef.current = setInterval(() => {
@@ -677,7 +678,7 @@ function App() {
         setNotice("Smooth transition complete. The incoming track is now on Deck A.");
       }
     }, 100);
-    setNotice("Auto Mix started: matching the available BPM settings and crossfading over 8 seconds.");
+    setNotice(`Auto Mix started: crossfading smoothly over ${fadeSeconds} seconds.`);
   };
 
   useEffect(() => () => {
@@ -749,7 +750,7 @@ function App() {
             <div className="auto-dj-copy"><b><Radio size={15}/> AUTO DJ</b><span>{autoDj ? "Automatic transition armed · starts 15 seconds before Deck A ends" : "Manual or automatic seamless transition"}</span><small>Works with local + YouTube decks. Enter BPM on both decks for tempo matching; YouTube does not expose audio for automatic beat-grid analysis.</small></div>
             <div className="auto-dj-actions">
               <button className={`auto-dj-toggle ${autoDj ? "active" : ""}`} onClick={() => { setAutoDj(value => !value); setNotice(autoDj ? "Auto DJ disabled." : "Auto DJ enabled. Load the next track in Deck B; transition starts near the end of Deck A."); }} disabled={mixing}>{autoDj ? "AUTO DJ ON" : "AUTO DJ OFF"}</button>
-              <button className="auto-dj-next" onClick={startAutoMix} disabled={mixing}>{mixing ? "MIXING…" : "↗ NEXT MIX · 8s"}</button>
+              <label className="fade-time-control"><span>FADE TIME · {fadeSeconds}s</span><input type="range" min="3" max="20" step="1" value={fadeSeconds} onChange={e => setFadeSeconds(Number(e.target.value))} disabled={mixing}/></label><button className="auto-dj-next" onClick={startAutoMix} disabled={mixing}>{mixing ? "MIXING…" : `↗ NEXT MIX · ${fadeSeconds}s`}</button>
               {mixing && <button className="auto-dj-cancel" onClick={() => { if (mixTimerRef.current) clearInterval(mixTimerRef.current); mixTimerRef.current = null; setMixing(false); mixLockRef.current = false; setPlayingB(false); setNotice("Auto Mix cancelled."); }}>CANCEL</button>}
             </div>
           </div>
