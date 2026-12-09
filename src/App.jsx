@@ -886,9 +886,9 @@ function Deck({ label, accent, song, playing, time, loopEnabled, loopSeconds, on
         <input className="deck-scrub" aria-label={`${label} seek position`} type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!isLocal || !duration} onChange={e => onSeek(e.target.value)}/>
         <div className="deck-transport">
           <button onClick={onBack} title="Previous track"><SkipBack size={17}/></button>
-          <button className="deck-play" onClick={onPlay} title={playing ? "Pause" : "Play"}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
+          <button className="deck-play" onClick={onPlay} title={`${playing ? "Pause" : "Play"} · keyboard ${label === "DECK A" ? "X" : "V"}`}>{playing ? <Pause size={18}/> : <Play size={18}/>}<kbd>{label === "DECK A" ? "X" : "V"}</kbd></button>
           <button onClick={onNext} title="Next track"><SkipForward size={17}/></button>
-          <button className={`deck-loop-button ${loopEnabled ? "active" : ""}`} onClick={onLoopToggle} title={loopEnabled ? "Loop armed" : "Enable loop, then press 1–9"}>LOOP{loopSeconds ? " " + loopSeconds + "s" : ""}</button><button className={`deck-cue-button ${cueSet ? "active" : ""}`} onClick={onCue} title={cueSet ? "Return to saved cue point · keyboard S/F" : "Set cue point · keyboard S/F"}><span>CUE</span><kbd>{label === "DECK A" ? "X" : "V"}</kbd></button>
+          <button className={`deck-loop-button ${loopEnabled ? "active" : ""}`} onClick={onLoopToggle} title={loopEnabled ? "Loop armed" : "Enable loop, then press 1–9"}>LOOP{loopSeconds ? " " + loopSeconds + "s" : ""}</button><button className={`deck-cue-button ${cueSet ? "active" : ""}`} onClick={onCue} title={cueSet ? "Return to saved cue point · click waveform to move marker" : "Set or return to cue point · click waveform to place marker"}><span>CUE</span></button>
           <label className="bpm-input"><input aria-label={`${label} BPM`} type="number" min="40" max="240" step="0.1" value={bpm} placeholder="—" onChange={e => onBpmChange(e.target.value)}/><small>MANUAL BPM</small></label>
         </div>
       </div>
