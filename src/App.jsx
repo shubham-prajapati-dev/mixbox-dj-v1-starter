@@ -266,7 +266,7 @@ function App() {
       if (isEditable || event.altKey || event.ctrlKey || event.metaKey) return;
       const step = event.shiftKey ? 10 : 2;
       const key = event.key.toLowerCase();
-      if (key === "s") {
+      if (key === "s" || key === "x") {
         event.preventDefault();
         if (!current) { setNotice("Load a track into Deck A first."); return; }
         if (current.youtubeVideoId) {
@@ -279,7 +279,7 @@ function App() {
         } else setNotice("Add a local audio file to Deck A to enable playback.");
         return;
       }
-      if (key === "f") {
+      if (key === "f" || key === "v") {
         event.preventDefault();
         if (!deckB) { setNotice("Load a track into Deck B first."); return; }
         if (deckB.youtubeVideoId) {
