@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { detectCloudProvider, importPublicCloudFolder, resolveCloudAudio } from "./cloudLibrary";
+import { analyzeLocalAudio } from "./localAudioAnalysis";
 import {
   AudioLines, Disc3, Folder, FolderPlus, Headphones, Home, Library, ListMusic,
   MoreHorizontal, Music2, Pause, Play, Plus, Search, Settings, SkipBack,
@@ -86,6 +87,8 @@ function App() {
   const [keyB, setKeyB] = useState("");
   const [energyA, setEnergyA] = useState("3");
   const [energyB, setEnergyB] = useState("3");
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [analysisSummary, setAnalysisSummary] = useState("");
   const [bpmSynced, setBpmSynced] = useState(false);
   const [autoDj, setAutoDj] = useState(false);
   const [mixing, setMixing] = useState(false);
@@ -122,6 +125,30 @@ function App() {
     const recommendation = score === null ? "Add track details to get a mix suggestion." : score >= 85 ? "Great match — ready to mix." : score >= 65 ? "Usable match — try a gradual transition." : "Potential clash — adjust tempo, key or energy first.";
     return { score, bpmScore, bpmNote, suggestedRate, keyMatch, energyDiff, recommendation };
   }, [bpmA,bpmB,keyA,keyB,energyA,energyB]);
+
+  const analyzeLoadedLocalTracks = async () => {
+    const localA = current && current.source === "Local" && localFiles[current.id];
+    const localB = deckB && deckB.source === "Local" && localFiles[deckB.id];
+    if (!localA && !localB) { setNotice("Load local audio files into Deck A and/or Deck B before analysis."); return; }
+    setAnalysisBusy(true);
+    setAnalysisSummary("Analysing local audio in your browser…");
+    try {
+      const [resultA,resultB] = await Promise.all([
+        localA ? analyzeLocalAudio(localA) : Promise.resolve(null),
+        localB ? analyzeLocalAudio(localB) : Promise.resolve(null)
+      ]);
+      if(resultA){if(resultA.bpm)setBpmA(String(resultA.bpm));if(resultA.key)setKeyA(resultA.key);setEnergyA(String(resultA.energy));}
+      if(resultB){if(resultB.bpm)setBpmB(String(resultB.bpm));if(resultB.key)setKeyB(resultB.key);setEnergyB(String(resultB.energy));}
+      const labels=[];
+      if(resultA) labels.push(`A: ${resultA.bpm || "—"} BPM · ${resultA.key || "key unclear"} · energy ${resultA.energy}/5`);
+      if(resultB) labels.push(`B: ${resultB.bpm || "—"} BPM · ${resultB.key || "key unclear"} · energy ${resultB.energy}/5`);
+      setAnalysisSummary(labels.join("  |  "));
+      setNotice("Local track analysis complete. Check the detected values before applying BPM match.");
+    } catch(error) {
+      setAnalysisSummary("");
+      setNotice(error.message || "Could not analyse one of the local tracks.");
+    } finally { setAnalysisBusy(false); }
+  };
 
   const visibleSongs = useMemo(() => songs.filter(s =>
     (activeFolder === "all" || s.folder === activeFolder) &&
@@ -699,6 +726,7 @@ function App() {
             <div className="smart-mix-heading"><div><div className="eyebrow"><Sparkles size={13}/> SMART TRANSITION ASSISTANT</div><h3>Mix compatibility</h3></div>
               <div className="mix-score"><strong>{smartMix.score === null ? "—" : smartMix.score}</strong><small>{smartMix.score === null ? "NO SCORE" : "MATCH SCORE"}</small></div>
             </div>
+            <div className="smart-local-actions"><button onClick={analyzeLoadedLocalTracks} disabled={analysisBusy || (!(current?.source === "Local" && localFiles[current.id]) && !(deckB?.source === "Local" && localFiles[deckB.id]))}>{analysisBusy ? "ANALYSING LOCAL AUDIO…" : "✦ ANALYSE LOADED LOCAL TRACKS"}</button><span>{analysisSummary || "Analyses loaded local files for estimated BPM, key and energy."}</span></div>
             <div className="smart-mix-controls">
               <label><span>DECK A KEY</span><select value={keyA} onChange={e=>setKeyA(e.target.value)}><option value="">Select key</option>{musicalKeys.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
               <label><span>DECK B KEY</span><select value={keyB} onChange={e=>setKeyB(e.target.value)}><option value="">Select key</option>{musicalKeys.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
@@ -711,7 +739,7 @@ function App() {
               <span>Energy gap: {smartMix.energyDiff} level(s)</span>
               <b>{smartMix.recommendation}</b>
             </div>
-            <small className="smart-mix-disclaimer">Key and energy are user-entered estimates; MixBox does not yet analyse audio to detect musical key, beat phase or energy automatically. BPM suggestions use the values entered on each deck.</small>
+            <small className="smart-mix-disclaimer">Local files are analysed in your browser using audio decoding, frequency/chroma and rhythm-envelope estimates. Results are approximate: BPM may be half/double-time, key confidence varies by genre, and energy is a rough loudness estimate. YouTube tracks still require manual details.</small>
             <div className="smart-mix-actions"><button onClick={() => { if (!bpmA || !bpmB) { setNotice("Enter BPM on both decks before applying tempo match."); return; } syncBpm(); }}>APPLY BPM MATCH</button><button onClick={() => { setKeyA(""); setKeyB(""); setEnergyA("3"); setEnergyB("3"); setNotice("Smart transition details reset."); }}>RESET DETAILS</button></div>
           </section>
           <div className="mixer-panel">
