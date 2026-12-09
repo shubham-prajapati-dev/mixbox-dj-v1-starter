@@ -68,6 +68,10 @@ function App() {
   const [bpmA, setBpmA] = useState("");
   const [bpmB, setBpmB] = useState("");
   const [bpmSynced, setBpmSynced] = useState(false);
+  const [autoDj, setAutoDj] = useState(false);
+  const [mixing, setMixing] = useState(false);
+  const mixTimerRef = useRef(null);
+  const mixLockRef = useRef(false);
   const [localFiles, setLocalFiles] = useState({});
   const audioARef = useRef(null);
   const audioBRef = useRef(null);
@@ -515,17 +519,23 @@ function App() {
   const syncBpm = () => {
     const master = Number(bpmA);
     const target = Number(bpmB);
-    if (!current || !deckB || !localFiles[current.id] || !localFiles[deckB.id]) {
-      setNotice("Load a local audio track into both decks before syncing BPM.");
+    if (!current || !deckB) {
+      setNotice("Load a track into both decks before syncing BPM.");
       return;
     }
     if (!Number.isFinite(master) || !Number.isFinite(target) || master < 40 || master > 240 || target < 40 || target > 240) {
       setNotice("Enter a valid BPM for both decks (40–240) before syncing.");
       return;
     }
-    const audioB = audioBRef.current;
-    if (!audioB) return;
-    audioB.playbackRate = master / target;
+    const rate = master / target;
+    if (deckB.youtubeVideoId) {
+      if (typeof ytPlayerBRef.current?.setPlaybackRate !== "function") { setNotice("Deck B YouTube player is still loading. Try again shortly."); return; }
+      ytPlayerBRef.current.setPlaybackRate(rate);
+    } else {
+      const audioB = audioBRef.current;
+      if (!audioB || !localFiles[deckB.id]) { setNotice("Deck B needs playable local audio before BPM sync."); return; }
+      audioB.playbackRate = rate;
+    }
     setBpmSynced(true);
     setNotice(`Deck B tempo matched to Deck A: ${master} BPM. Playback speed adjusted to ${(master / target).toFixed(3)}×.`);
   };
@@ -534,6 +544,52 @@ function App() {
     setBpmSynced(false);
     setNotice("Deck B tempo sync reset to its original speed.");
   };
+
+  const startAutoMix = () => {
+    if (mixLockRef.current) return;
+    if (!current || !deckB) { setNotice("Load one playable track into each deck before starting a mix."); return; }
+    const playableA = Boolean(localFiles[current.id] || current.youtubeVideoId);
+    const playableB = Boolean(localFiles[deckB.id] || deckB.youtubeVideoId);
+    if (!playableA || !playableB) { setNotice("Auto Mix supports playable local audio and YouTube tracks only."); return; }
+    if (deckB.youtubeVideoId && typeof ytPlayerBRef.current?.playVideo !== "function") { setNotice("Deck B YouTube player is still loading. Try again shortly."); return; }
+    if (bpmA && bpmB) syncBpm();
+    mixLockRef.current = true;
+    setMixing(true);
+    setPlayingB(true);
+    const start = cross;
+    const duration = 8000;
+    const startedAt = Date.now();
+    if (mixTimerRef.current) clearInterval(mixTimerRef.current);
+    mixTimerRef.current = setInterval(() => {
+      const progress = Math.min(1, (Date.now() - startedAt) / duration);
+      setCross(start + (100 - start) * progress);
+      if (progress >= 1) {
+        clearInterval(mixTimerRef.current);
+        mixTimerRef.current = null;
+        const outgoing = current;
+        setCurrent(deckB);
+        setDeckB(outgoing);
+        setPlaying(true);
+        setPlayingB(false);
+        setCross(0);
+        setTimeA({ current: 0, duration: 0 });
+        setTimeB({ current: 0, duration: 0 });
+        setMixing(false);
+        mixLockRef.current = false;
+        setNotice("Smooth transition complete. The incoming track is now on Deck A.");
+      }
+    }, 100);
+    setNotice("Auto Mix started: matching the available BPM settings and crossfading over 8 seconds.");
+  };
+
+  useEffect(() => () => {
+    if (mixTimerRef.current) clearInterval(mixTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (!autoDj || !playing || !deckB || !timeA.duration || mixing) return;
+    if (timeA.duration - timeA.current <= 15) startAutoMix();
+  }, [autoDj, playing, deckB, timeA.current, timeA.duration, mixing]);
 
   const playDeckB = () => {
     if (!deckB) {
@@ -590,6 +646,14 @@ function App() {
           <div className="decks">
             <Deck label="DECK A" accent="purple" song={current} playing={playing} time={timeA} loopEnabled={loopA.enabled} loopSeconds={loopA.seconds} onLoopToggle={() => toggleLoop("A")} bpm={bpmA} onBpmChange={value => { setBpmA(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("A", value)} onDrop={e => handleDeckDrop("A", e)} onPlay={() => { if (current?.youtubeVideoId) { if (typeof ytPlayerARef.current?.playVideo !== "function" || typeof ytPlayerARef.current?.pauseVideo !== "function") { setNotice("YouTube player is still loading. Try again shortly."); return; } setPlaying(value => !value); } else if(current && localFiles[current.id]) { setupAudio(); audioCtx.current?.resume(); setPlaying(!playing); } else setNotice("Add a local audio file to enable Deck A playback."); }} onBack={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx - 1 + visibleSongs.length) % visibleSongs.length]); }} onNext={() => { const idx = visibleSongs.findIndex(s => s.id === current?.id); chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]); }} isLocal={!!(current && localFiles[current.id])} youtubeVideoId={current?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerARef} playerVolume={Math.round(Math.cos((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeA / 100) * 100)} onYoutubeTime={setTimeA} onYoutubePlayState={setPlaying}/>
             <Deck label="DECK B" accent="blue" song={deckB} playing={playingB} time={timeB} loopEnabled={loopB.enabled} loopSeconds={loopB.seconds} onLoopToggle={() => toggleLoop("B")} bpm={bpmB} onBpmChange={value => { setBpmB(value); if (audioBRef.current) audioBRef.current.playbackRate = 1; setBpmSynced(false); }} onSeek={value => seekDeck("B", value)} onDrop={e => handleDeckDrop("B", e)} onPlay={playDeckB} onBack={() => selectDeckBTrack(-1)} onNext={() => selectDeckBTrack(1)} isLocal={!!(deckB && localFiles[deckB.id])} youtubeVideoId={deckB?.youtubeVideoId} ytApiReady={ytApiReady} ytPlayerRef={ytPlayerBRef} playerVolume={Math.round(Math.sin((cross / 100) * Math.PI / 2) * (volume / 100) * (deckVolumeB / 100) * 100)} onYoutubeTime={setTimeB} onYoutubePlayState={setPlayingB}/>
+          </div>
+          <div className="auto-dj-bar">
+            <div className="auto-dj-copy"><b><Radio size={15}/> AUTO DJ</b><span>{autoDj ? "Automatic transition armed · starts 15 seconds before Deck A ends" : "Manual or automatic seamless transition"}</span></div>
+            <div className="auto-dj-actions">
+              <button className={`auto-dj-toggle ${autoDj ? "active" : ""}`} onClick={() => { setAutoDj(value => !value); setNotice(autoDj ? "Auto DJ disabled." : "Auto DJ enabled. Load the next track in Deck B; transition starts near the end of Deck A."); }} disabled={mixing}>{autoDj ? "AUTO DJ ON" : "AUTO DJ OFF"}</button>
+              <button className="auto-dj-next" onClick={startAutoMix} disabled={mixing}>{mixing ? "MIXING…" : "↗ NEXT MIX · 8s"}</button>
+              {mixing && <button className="auto-dj-cancel" onClick={() => { if (mixTimerRef.current) clearInterval(mixTimerRef.current); mixTimerRef.current = null; setMixing(false); mixLockRef.current = false; setPlayingB(false); setNotice("Auto Mix cancelled."); }}>CANCEL</button>}
+            </div>
           </div>
           <div className="mixer-panel">
             <div className="eq-area"><div className="panel-label"><SlidersHorizontal size={15}/> CHANNEL EQ <span>DECK A</span></div><div className="eq-controls"><Knob label="LOW" value={bass} set={setBass}/><Knob label="MID" value={mid} set={setMid}/><Knob label="HIGH" value={treble} set={setTreble}/><Knob label="LEVEL" value={volume} set={setVolume}/></div></div>
