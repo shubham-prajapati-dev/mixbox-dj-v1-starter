@@ -162,6 +162,9 @@
 .auto-dj-copy b{display:flex;align-items:center;gap:7px;color:#e5ddff;font:700 10px 'DM Mono';letter-spacing:.08em}
 .auto-dj-copy span{color:#8996ac;font:10px 'DM Sans';line-height:1.4}
 .auto-dj-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.fade-time-control{display:flex;flex-direction:column;gap:4px;min-width:105px;color:#aeb9ce;font:700 8px 'DM Mono';letter-spacing:.05em}
+.fade-time-control input{width:100%;height:14px;accent-color:#9b83ff;cursor:pointer}
+.fade-time-control input:disabled{opacity:.5;cursor:wait}
 .auto-dj-actions button{padding:8px 11px;border:1px solid #414b62;border-radius:6px;background:#202a3b;color:#c7d0df;font:700 9px 'DM Mono';letter-spacing:.04em;cursor:pointer;white-space:nowrap}
 .auto-dj-actions .auto-dj-toggle.active{border-color:#3f9c7d;background:#17372f;color:#a5f2d1}
 .auto-dj-actions .auto-dj-next{border-color:#7562c4;background:#51418e;color:#fff}
