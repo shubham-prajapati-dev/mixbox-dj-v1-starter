@@ -196,6 +196,15 @@
 .smart-mix-controls label{display:flex;flex-direction:column;gap:6px;min-width:0}
 .smart-mix-controls label span{font:8px 'DM Mono';letter-spacing:.06em;color:#8794aa}
 .smart-mix-controls select{width:100%;min-width:0;padding:9px 8px;border:1px solid #35445a;border-radius:6px;background:#0d1520;color:#e6eaf3;font:10px 'DM Sans'}
+.mix-countdown-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 2px;padding:10px 12px;border:1px solid #3b365b;border-radius:8px;background:linear-gradient(100deg,#171a2b,#111d2a)}
+.mix-check-button{padding:9px 12px;border:1px solid #7968c8;border-radius:6px;background:linear-gradient(110deg,#493879,#263c61);color:#f0eaff;font:700 9px 'DM Mono';letter-spacing:.04em;cursor:pointer;transition:transform .18s,box-shadow .18s}
+.mix-check-button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 0 18px #8065d855}
+.mix-check-button:disabled{opacity:.65;cursor:wait}
+.mix-countdown-display{min-width:54px;text-align:center;color:#b7a6ff;font:700 16px 'DM Mono';letter-spacing:.08em}
+.mix-countdown-display.is-counting{color:#fff;font-size:25px;text-shadow:0 0 16px #9b7cff;animation:mix-count-pulse .9s ease-in-out infinite}
+.mix-countdown-display.is-done{color:#8df0c3;font-size:13px;text-shadow:0 0 12px #4ee6a177}
+.mix-countdown-row small{color:#8794aa;font:9px 'DM Sans'}
+@keyframes mix-count-pulse{0%,100%{transform:scale(.92);opacity:.72}50%{transform:scale(1.16);opacity:1}}
 .smart-mix-result{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px}
 .smart-mix-result span{padding:6px 8px;border-radius:5px;background:#202b3a;color:#aebbd0;font:9px 'DM Sans'}
 .smart-mix-result span.good{background:#17372f;color:#a5f2d1}.smart-mix-result span.caution{background:#3b2d1e;color:#ffd49c}
