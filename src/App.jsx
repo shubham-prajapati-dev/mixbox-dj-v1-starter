@@ -541,6 +541,7 @@ function App() {
   };
   const resetBpmSync = () => {
     if (audioBRef.current) audioBRef.current.playbackRate = 1;
+    if (typeof ytPlayerBRef.current?.setPlaybackRate === "function") ytPlayerBRef.current.setPlaybackRate(1);
     setBpmSynced(false);
     setNotice("Deck B tempo sync reset to its original speed.");
   };
