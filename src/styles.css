@@ -170,3 +170,23 @@
 @media(max-width:650px){.auto-dj-bar{align-items:flex-start;flex-direction:column}.auto-dj-actions{justify-content:flex-start}}
 
 .auto-dj-copy small{color:#718098;font:9px 'DM Sans';line-height:1.4;max-width:620px}
+
+/* Smart DJ transition assistant */
+.smart-mix-panel{margin:12px 0;padding:15px 16px;border:1px solid #373451;border-radius:10px;background:linear-gradient(115deg,#1b1d31,#121b29)}
+.smart-mix-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.smart-mix-heading h3{margin:5px 0 0;color:#eef0fb;font:600 16px 'Space Grotesk'}
+.mix-score{min-width:66px;display:flex;flex-direction:column;align-items:center;padding:6px 10px;border:1px solid #514779;border-radius:8px;background:#292342}
+.mix-score strong{font:700 22px 'DM Mono';color:#d9ccff}.mix-score small{font:7px 'DM Mono';color:#9d91c5;letter-spacing:.06em}
+.smart-mix-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.smart-mix-controls label{display:flex;flex-direction:column;gap:6px;min-width:0}
+.smart-mix-controls label span{font:8px 'DM Mono';letter-spacing:.06em;color:#8794aa}
+.smart-mix-controls select{width:100%;min-width:0;padding:9px 8px;border:1px solid #35445a;border-radius:6px;background:#0d1520;color:#e6eaf3;font:10px 'DM Sans'}
+.smart-mix-result{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px}
+.smart-mix-result span{padding:6px 8px;border-radius:5px;background:#202b3a;color:#aebbd0;font:9px 'DM Sans'}
+.smart-mix-result span.good{background:#17372f;color:#a5f2d1}.smart-mix-result span.caution{background:#3b2d1e;color:#ffd49c}
+.smart-mix-result b{width:100%;color:#e4dcff;font:600 11px 'DM Sans'}
+.smart-mix-disclaimer{display:block;margin-top:9px;color:#77869c;font:9px 'DM Sans';line-height:1.5}
+.smart-mix-actions{display:flex;gap:7px;margin-top:10px}
+.smart-mix-actions button{padding:7px 10px;border:1px solid #514779;border-radius:5px;background:#282343;color:#dcd3ff;font:700 8px 'DM Mono';cursor:pointer}
+.smart-mix-actions button+button{border-color:#35445a;background:#182332;color:#aebbd0}
+@media(max-width:760px){.smart-mix-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.smart-mix-panel{padding:12px}}
