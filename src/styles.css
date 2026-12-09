@@ -144,6 +144,18 @@
 .deck-loop-button.active{border-color:#8b75ed;background:#302653;color:#e4dcff;box-shadow:0 0 0 1px #8b75ed33,0 0 14px #8067e533}
 .deck-loop-button:hover{border-color:#8b75ed;color:#fff}
 
+/* Glowing circular cue pads with independent S / F key hints */
+.deck-transport .deck-cue-button{position:relative;flex:0 0 42px;width:42px;height:42px;padding:0;border:1px solid #a58cff;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:radial-gradient(circle at 35% 28%,#3b315f 0%,#211a39 62%,#121827 100%);color:#e8ddff;font:800 8px 'DM Mono';letter-spacing:.06em;box-shadow:0 0 0 2px #9c7cff20,0 0 12px #9c7cff55,inset 0 1px 5px #ffffff20;transition:transform .15s ease,box-shadow .15s ease,background .15s ease}
+.deck-transport .deck-cue-button kbd{min-width:13px;padding:1px 3px;border:1px solid #bcaaff66;border-radius:3px;background:#100e1b;color:#cbbaff;font:700 7px 'DM Mono';line-height:1.1}
+.deck-transport .deck-cue-button:hover{transform:scale(1.06);box-shadow:0 0 0 3px #9c7cff28,0 0 18px #a58cffaa}
+.deck-transport .deck-cue-button.active{border-color:#c7ffdf;background:radial-gradient(circle at 35% 28%,#28634e 0%,#174333 65%,#10251f 100%);color:#d8ffeb;box-shadow:0 0 0 2px #58e6a344,0 0 18px #4ce3a5bb,inset 0 1px 7px #ffffff30}
+.deck-transport .deck-cue-button.active kbd{border-color:#8af0c4aa;background:#09251b;color:#baffdf}
+.deck-card.blue .deck-transport .deck-cue-button{border-color:#70c9ff;background:radial-gradient(circle at 35% 28%,#244e70 0%,#142d47 65%,#101a2a 100%);box-shadow:0 0 0 2px #58bfff20,0 0 12px #3baeff66,inset 0 1px 5px #ffffff20}
+.deck-card.blue .deck-transport .deck-cue-button kbd{border-color:#8bd4ff77;color:#bce8ff}
+.deck-card.blue .deck-transport .deck-cue-button:hover{box-shadow:0 0 0 3px #58bfff28,0 0 18px #3baeffbb}
+.deck-card.blue .deck-transport .deck-cue-button.active{border-color:#c7ffdf;background:radial-gradient(circle at 35% 28%,#28634e 0%,#174333 65%,#10251f 100%);box-shadow:0 0 0 2px #58e6a344,0 0 18px #4ce3a5bb}
+
+
 /* Multi-provider cloud library */
 .cloud-storage-button{display:block;width:calc(100% - 4px);text-align:left;color:inherit;cursor:pointer;font:inherit}
 .cloud-storage-button:hover{border-color:#6554a7;background:#182233}
