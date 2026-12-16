@@ -219,6 +219,9 @@ function App() {
   const [bass, setBass] = useState(50);
   const [mid, setMid] = useState(50);
   const [treble, setTreble] = useState(50);
+  const [bassB, setBassB] = useState(50);
+  const [midB, setMidB] = useState(50);
+  const [trebleB, setTrebleB] = useState(50);
   const [cross, setCross] = useState(50);
   const [fadeSeconds, setFadeSeconds] = useState(8);
   const [volume, setVolume] = useState(80);
@@ -529,6 +532,12 @@ function App() {
     filters.current = { A: deckAChain, B: deckBChain };
     gainARef.current = deckAChain.gain;
     gainBRef.current = deckBChain.gain;
+    deckAChain.low.gain.value = (bass - 50) * 0.24;
+    deckAChain.peak.gain.value = (mid - 50) * 0.24;
+    deckAChain.high.gain.value = (treble - 50) * 0.24;
+    deckBChain.low.gain.value = (bassB - 50) * 0.24;
+    deckBChain.peak.gain.value = (midB - 50) * 0.24;
+    deckBChain.high.gain.value = (trebleB - 50) * 0.24;
     // Apply the current crossfader position as soon as the audio graph is created.
     const position = cross / 100;
     deckAChain.gain.gain.value =
@@ -642,7 +651,9 @@ function App() {
     a.low.gain.value = (bass - 50) * 0.24;
     a.peak.gain.value = (mid - 50) * 0.24;
     a.high.gain.value = (treble - 50) * 0.24;
-    // Deck B starts flat; each deck has its own independent signal chain.
+    b.low.gain.value = (bassB - 50) * 0.24;
+    b.peak.gain.value = (midB - 50) * 0.24;
+    b.high.gain.value = (trebleB - 50) * 0.24;
     const position = cross / 100;
     const gainA =
       Math.cos((position * Math.PI) / 2) * (volume / 100) * (deckVolumeA / 100);
@@ -658,7 +669,7 @@ function App() {
       node.gain.cancelScheduledValues(now);
       node.gain.setTargetAtTime(value, now, 0.12);
     });
-  }, [bass, mid, treble, volume, cross, deckVolumeA, deckVolumeB]);
+  }, [bass, mid, treble, bassB, midB, trebleB, volume, cross, deckVolumeA, deckVolumeB]);
 
   const chooseSong = (song) => {
     setCueA(null);
@@ -2184,8 +2195,22 @@ function App() {
                   <Knob label="LOW" value={bass} set={setBass} />
                   <Knob label="MID" value={mid} set={setMid} />
                   <Knob label="HIGH" value={treble} set={setTreble} />
+                  <Knob label="GAIN" value={deckVolumeA} set={setDeckVolumeA} />
+                </div>
+                <div className="panel-label" style={{marginTop: 14, color: "#f4a34a"}}>
+                  <SlidersHorizontal size={15} /> CHANNEL EQ · DECK B
+                </div>
+                <div className="eq-controls" style={{accentColor: "#f4a34a"}}>
+                  <Knob label="LOW" value={bassB} set={setBassB} />
+                  <Knob label="MID" value={midB} set={setMidB} />
+                  <Knob label="HIGH" value={trebleB} set={setTrebleB} />
+                  <Knob label="GAIN" value={deckVolumeB} set={setDeckVolumeB} />
+                </div>
+                <div className="panel-label" style={{marginTop: 14}}>MASTER LEVEL</div>
+                <div className="eq-controls">
                   <Knob label="LEVEL" value={volume} set={setVolume} />
                 </div>
+                <small style={{display:"block", marginTop:8, color:"#94a4b3", fontSize:9}}>EQ: local audio only. Gain follows channel faders for both sources.</small>
               </div>
               <div className="channel-faders">
                 <div className="panel-label">
