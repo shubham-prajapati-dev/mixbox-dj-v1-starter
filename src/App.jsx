@@ -225,6 +225,9 @@ function App() {
   const [cross, setCross] = useState(50);
   const [fadeSeconds, setFadeSeconds] = useState(8);
   const [volume, setVolume] = useState(80);
+  const [footerDeck, setFooterDeck] = useState("A");
+  const [footerPlaylist, setFooterPlaylist] = useState(false);
+  const lastVolume = useRef(80);
   const [deckVolumeA, setDeckVolumeA] = useState(80);
   const [deckVolumeB, setDeckVolumeB] = useState(80);
   const [timeA, setTimeA] = useState({ current: 0, duration: 0 });
@@ -1422,6 +1425,36 @@ function App() {
     setPlayingB((value) => !value);
   };
   const FolderIcon = folders.find((f) => f.id === activeFolder)?.icon || Folder;
+  const footerTrack = footerDeck === "A" ? current : deckB;
+  const footerTime = footerDeck === "A" ? timeA : timeB;
+  const footerPlaying = footerDeck === "A" ? playing : playingB;
+  const footerQueue = [...new Map([...songs, ...onlineResults].filter(t => t && (localFiles[t.id] || t.youtubeVideoId || t.source === "Cloud")).map(t => [t.id,t])).values()];
+  const footerFolder = footerQueue.filter(t => footerTrack?.folder ? t.folder === footerTrack.folder : activeFolder === "all" || t.folder === activeFolder);
+  const footerSuggestions = footerQueue.filter(t => t.id !== current?.id && t.id !== deckB?.id).sort((a,b) => {
+    const score = t => (footerTrack?.artist && t.artist === footerTrack.artist ? 2 : 0) + (footerTrack?.folder && t.folder === footerTrack.folder ? 1 : 0);
+    return score(b)-score(a);
+  }).slice(0,8);
+  const footerLoad = t => footerDeck === "A" ? loadToDeckA(t) : loadToDeckB(t);
+  const footerStep = direction => {
+    const queue = footerFolder.length ? footerFolder : footerQueue;
+    if (!queue.length) return setNotice("Add playable tracks first.");
+    const index = queue.findIndex(t => t.id === footerTrack?.id);
+    footerLoad(queue[index < 0 ? (direction > 0 ? 0 : queue.length-1) : (index+direction+queue.length)%queue.length]);
+  };
+  const footerToggle = () => {
+    if (!footerTrack) return setNotice("Load a track into Deck " + footerDeck + " first.");
+    if (footerDeck === "B") return playDeckB();
+    if (current.youtubeVideoId) {
+      if (typeof ytPlayerARef.current?.playVideo !== "function") return setNotice("YouTube player is still loading.");
+      setPlaying(v => !v);
+    } else if (localFiles[current.id]) {
+      setupAudio(); audioCtx.current?.resume(); setPlaying(v => !v);
+    } else setNotice("This track is not ready for playback.");
+  };
+  const footerClock = n => { const t = Math.max(0,Math.floor(Number(n)||0)); return Math.floor(t/60)+":"+String(t%60).padStart(2,"0"); };
+  const footerTitle = footerTrack?.title || "Select a track";
+  const shortFooterTitle = footerTitle.trim().split(/\s+/).slice(0,3).join(" ") + (footerTitle.trim().split(/\s+/).length > 3 ? "…" : "");
+
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
@@ -2318,70 +2351,41 @@ function App() {
       </main>
       <footer className="player-bar">
         <div className="now-playing">
-          <div className={`cover mini ${current?.color || "purple"}`}>
-            <Disc3 size={18} />
+          <div className="cover mini"><Disc3 size={18} /></div>
+          <div style={{minWidth:0}}>
+            <b title={footerTitle}>{shortFooterTitle}</b>
+            <small>{footerTrack?.artist || "Select a deck"}</small>
           </div>
-          <div>
-            <b>{current?.title || "Select a track"}</b>
-            <small>{current?.artist || "Your next mix starts here"}</small>
-          </div>
+          <select aria-label="Player deck" value={footerDeck} onChange={e=>setFooterDeck(e.target.value)} style={{background:"#202a34",color:"#e8edf2",border:"1px solid #455967",borderRadius:4,padding:4}}>
+            <option value="A">A</option><option value="B">B</option>
+          </select>
         </div>
         <div className="player-controls">
           <div className="transport">
-            <button
-              onClick={() => {
-                const idx = visibleSongs.findIndex((s) => s.id === current?.id);
-                chooseSong(
-                  visibleSongs[
-                    (idx - 1 + visibleSongs.length) % visibleSongs.length
-                  ],
-                );
-              }}
-            >
-              <SkipBack size={17} />
-            </button>
-            <button
-              className="play-main"
-              onClick={() => {
-                if (current && localFiles[current.id]) {
-                  setupAudio();
-                  audioCtx.current?.resume();
-                  setPlaying(!playing);
-                } else setNotice("Choose a local audio track to play.");
-              }}
-            >
-              {playing ? (
-                <Pause size={17} fill="currentColor" />
-              ) : (
-                <Play size={17} fill="currentColor" />
-              )}
-            </button>
-            <button
-              onClick={() => {
-                const idx = visibleSongs.findIndex((s) => s.id === current?.id);
-                chooseSong(visibleSongs[(idx + 1) % visibleSongs.length]);
-              }}
-            >
-              <SkipForward size={17} />
-            </button>
+            <button aria-label="Previous track" onClick={()=>footerStep(-1)}><SkipBack size={17}/></button>
+            <button className="play-main" aria-label={footerPlaying?"Pause":"Play"} onClick={footerToggle}>{footerPlaying?<Pause size={17} fill="currentColor"/>:<Play size={17} fill="currentColor"/>}</button>
+            <button aria-label="Next track" onClick={()=>footerStep(1)}><SkipForward size={17}/></button>
           </div>
           <div className="progress-wrap">
-            <span>--:--</span>
-            <div className="progress">
-              <i />
-            </div>
-            <span>{current?.duration || "--:--"}</span>
+            <span>{footerClock(footerTime.current)}</span>
+            <input aria-label="Seek track" type="range" min="0" max={footerTime.duration || 1} step="0.1" disabled={!footerTime.duration} value={Math.min(footerTime.current || 0,footerTime.duration || 1)} onChange={e=>seekDeck(footerDeck,e.target.value)} style={{flex:1,minWidth:0,accentColor:"#39bde5"}}/>
+            <span>{footerClock(footerTime.duration)}</span>
           </div>
         </div>
         <div className="player-right">
-          <Volume2 size={17} />
-          <div className="volume-line">
-            <i />
-          </div>
-          <button className="icon-button">
-            <ListMusic size={17} />
-          </button>
+          <button className="icon-button" aria-label={volume?"Mute":"Unmute"} onClick={()=>{if(volume){lastVolume.current=volume;setVolume(0);}else setVolume(lastVolume.current||80);}}><Volume2 size={17} style={{opacity:volume?1:.4}}/></button>
+          <input aria-label="Master volume" type="range" min="0" max="100" value={volume} onChange={e=>setVolume(+e.target.value)} style={{width:85,accentColor:"#39bde5"}}/>
+          <button className="icon-button" aria-label="Playlist" aria-expanded={footerPlaylist} onClick={()=>setFooterPlaylist(v=>!v)}><ListMusic size={17}/></button>
         </div>
+        {footerPlaylist && <section aria-label="Deck playlist" style={{position:"absolute",bottom:"100%",right:8,width:"min(360px, 85vw)",maxHeight:"55vh",overflowY:"auto",background:"#18242d",border:"1px solid #455967",borderRadius:6,padding:12,boxShadow:"0 8px 25px #0008",zIndex:100}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><b>Deck {footerDeck} playlist</b><button className="icon-button" aria-label="Close playlist" onClick={()=>setFooterPlaylist(false)}><X size={16}/></button></div>
+          <p style={{fontSize:11,color:"#94a4b3"}}>Loaded: {footerTitle}</p>
+          {footerFolder.length===0 && <p>No playable tracks in this playlist.</p>}
+          {footerFolder.map(t=><button key={t.id} onClick={()=>footerLoad(t)} title={t.title} style={{display:"block",width:"100%",textAlign:"left",padding:8,background:t.id===footerTrack?.id?"#285263":"#202a34",border:"1px solid #35414d",marginBottom:4,borderRadius:4,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.title}</button>)}
+          <h4 style={{margin:"12px 0 6px"}}>Suggested songs</h4>
+          <small style={{color:"#94a4b3"}}>Based on artist and playlist similarity</small>
+          {footerSuggestions.map(t=><button key={t.id} onClick={()=>footerLoad(t)} title={t.title} style={{display:"block",width:"100%",textAlign:"left",padding:8,background:"#202a34",border:"1px solid #35414d",marginTop:4,borderRadius:4,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.title}</button>)}
+        </section>}
       </footer>
       <audio
         ref={audioARef}
