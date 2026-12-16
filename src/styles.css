@@ -513,3 +513,66 @@ button:disabled{cursor:not-allowed}
   .jog-vinyl,.mix-countdown-display{animation:none!important}
   .sidebar,.main,.player-bar{transition:none!important}
 }
+
+/* Compact performance desk: decks above a single shared control strip. */
+.mixer-section{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px;padding:10px}
+.mixer-heading{grid-row:1;padding-bottom:8px}
+.deck-card.purple{grid-column:1;grid-row:2}
+.deck-card.blue{grid-column:2;grid-row:2}
+.deck-card{min-height:0;align-self:start;padding:10px}
+.deck-wave-wrap{height:40px}
+.deck-performance{grid-template-columns:minmax(100px,150px) minmax(0,1fr);padding-top:8px;gap:12px}
+.deck-jog{height:110px}
+.jog-vinyl{width:104px;height:104px}
+.deck-trackline{margin:7px 0}
+.mixer-panel{grid-column:1/-1;grid-row:3;display:grid;grid-template-columns:minmax(0,2.5fr) minmax(110px,.65fr) minmax(150px,1fr);gap:10px;padding:10px;align-items:start}
+.mixer-panel .eq-area{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(65px,.5fr);grid-template-rows:auto auto auto;gap:5px 8px;border:0;padding:0}
+.eq-area>.panel-label:nth-child(1){grid-column:1;grid-row:1}
+.eq-area>.eq-controls:nth-child(2){grid-column:1;grid-row:2}
+.eq-area>.panel-label:nth-child(3){grid-column:2;grid-row:1;margin-top:0!important}
+.eq-area>.eq-controls:nth-child(4){grid-column:2;grid-row:2}
+.eq-area>.panel-label:nth-child(5){grid-column:3;grid-row:1;margin-top:0!important}
+.eq-area>.eq-controls:nth-child(6){grid-column:3;grid-row:2;justify-content:center}
+.eq-area>small{grid-column:1/-1;grid-row:3;margin-top:0!important}
+.mixer-panel .eq-controls{margin:3px 0 0;flex-wrap:nowrap;gap:2px}
+.mixer-panel .knob-wrap{width:25%;gap:3px}
+.eq-area>.eq-controls:nth-child(6) .knob-wrap{width:100%}
+.eq-area>.eq-controls:nth-child(4) input{accent-color:var(--console-b)}
+.mixer-panel .knob{width:30px;height:30px}
+.mixer-panel .knob-dot{left:12px;top:4px;transform-origin:1px 11px}
+.mixer-panel .channel-faders{border-left:1px solid #3a4651;padding-left:8px}
+.mixer-panel .channel-fader-pair{height:90px;gap:12px;padding-top:4px}
+.mixer-panel .channel-fader input{height:48px}
+.mixer-panel .fader-key-hint{font-size:6px}
+.mixer-panel .cross-area{border:0;border-left:1px solid #3a4651;padding:0 0 0 8px}
+.mixer-panel .cross-labels{margin-top:6px}
+.mixer-panel .bpm-sync-actions{margin-top:5px}
+.mixer-panel .fx-area{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:6px;border-top:1px solid #3a4651;padding-top:7px}
+.mixer-panel .fx-area .panel-label{width:auto;margin:0 8px 0 0}
+.mixer-panel .fx-button{flex:1;padding:6px}
+.auto-dj-bar{grid-row:4}
+.smart-mix-panel{grid-row:5}
+@media(max-width:1100px){
+ .mixer-panel{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mixer-panel .eq-area{grid-column:1/-1}
+ .mixer-panel .channel-faders{border-left:0;padding-left:0}
+}
+@media(max-width:760px){
+ .mixer-section{grid-template-columns:minmax(0,1fr)}
+ .deck-card.purple{grid-column:1;grid-row:2}
+ .deck-card.blue{grid-column:1;grid-row:3}
+ .mixer-panel{grid-column:1;grid-row:4}
+ .auto-dj-bar{grid-row:5}
+ .smart-mix-panel{grid-row:6}
+}
+@media(max-width:480px){
+ .mixer-panel .eq-area{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto auto}
+ .eq-area>.panel-label:nth-child(5){grid-column:1/-1;grid-row:3}
+ .eq-area>.eq-controls:nth-child(6){grid-column:1/-1;grid-row:4}
+ .eq-area>.eq-controls:nth-child(6) .knob-wrap{width:65px}
+ .eq-area>small{grid-row:5}
+ .mixer-panel{grid-template-columns:minmax(0,1fr)}
+ .mixer-panel .cross-area{border-left:0;padding-left:0}
+ .deck-performance{grid-template-columns:90px minmax(0,1fr);gap:6px}
+ .jog-vinyl{width:84px;height:84px}
+}
